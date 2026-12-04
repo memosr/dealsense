@@ -1,10 +1,9 @@
 // "Bu indirim gerçek mi?" kontrolü.
 //
-// Kural: Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği'nde 1 Ağustos 2026'da yürürlüğe giren
-// değişiklikle, indirimli satış reklamlarında indirimin başlangıcından önceki son 10 gün içinde uygulanan
-// en düşük fiyat, indirimden önceki fiyat olarak esas alınır.
+// Kural: Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliğinde Değişiklik Yapılmasına Dair Yönetmelik
+// (Resmî Gazete, 1 Temmuz 2026, sayı 33297; yürürlük 1 Ağustos 2026), madde 14: mal satışlarında
+// indirimden önceki fiyat, indirimin başlangıcından önceki son 10 gün içinde uygulanan en düşük fiyattır.
 // Kaynak: T.C. Ticaret Bakanlığı duyurusu, https://ticaret.gov.tr/haberler
-// (Resmî Gazete'deki yönetmelik metni Aşama 5'te ayrıca kontrol edilecek.)
 //
 // Önemli: Sadece kullanıcının ürüne baktığı günleri biliyoruz. Bu yüzden bir indirimi asla
 // "gerçek" ilan etmeyiz; en fazla "kayıtlarımızla çelişmiyor" deriz.
