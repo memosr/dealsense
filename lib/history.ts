@@ -16,13 +16,19 @@ export interface ProductHistory {
   name: string;
   url: string;
   currency: string;
+  /** Son okunan ürün puanı (varsa) */
+  rating?: number;
+  /** Listeye eklenme zamanı (ms) */
+  addedAt?: number;
   points: PricePoint[];
 }
 
 export const CONSENT_KEY = 'settings:consent';
 
+const PRODUCT_PREFIX = 'product:';
+
 export function historyKey(site: string, id: string): string {
-  return `product:${site}:${id}`;
+  return `${PRODUCT_PREFIX}${site}:${id}`;
 }
 
 function sameDay(a: number, b: number): boolean {
@@ -45,6 +51,7 @@ export function addPoint(
     name: snapshot.name,
     url: snapshot.url,
     currency: snapshot.currency,
+    addedAt: now,
     points: [],
   };
 
@@ -63,6 +70,7 @@ export function addPoint(
     name: snapshot.name || base.name,
     url: snapshot.url,
     currency: snapshot.currency,
+    ...(snapshot.rating !== undefined ? { rating: snapshot.rating } : {}),
     points,
   };
 }
@@ -87,4 +95,21 @@ export async function saveSnapshot(snapshot: ProductSnapshot): Promise<ProductHi
   const next = addPoint(current, snapshot, Date.now());
   await browser.storage.local.set({ [historyKey(snapshot.site, snapshot.id)]: next });
   return next;
+}
+
+/** Listeye eklenmiş (takip edilen) tüm ürünler, en son eklenen başta. */
+export async function listHistories(): Promise<Array<{ key: string; history: ProductHistory }>> {
+  const all = await browser.storage.local.get(null);
+  return Object.entries(all)
+    .filter(([key]) => key.startsWith(PRODUCT_PREFIX))
+    .map(([key, value]) => ({ key, history: value as ProductHistory }))
+    .sort((a, b) => (b.history.addedAt ?? 0) - (a.history.addedAt ?? 0));
+}
+
+export function isProductKey(key: string): boolean {
+  return key.startsWith(PRODUCT_PREFIX);
+}
+
+export async function removeHistory(key: string): Promise<void> {
+  if (isProductKey(key)) await browser.storage.local.remove(key);
 }

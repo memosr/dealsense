@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { detectProduct, parsePrice, snapshotFromLdJson } from '@/lib/product';
+import { buildSnapshot, detectProduct, parsePrice } from '@/lib/product';
+
+const snapshotFromLdJson = (url: string, ldTexts: string[], referenceText?: string | null) =>
+  buildSnapshot(url, { ldTexts, referenceText });
 
 const TY_URL = 'https://www.trendyol.com/nutriful/ibn-i-sina-macunu-p-746559802?boutiqueId=61';
 const HB_P_URL = 'https://www.hepsiburada.com/jbl-tune-730bt-p-HBCV0000DF0F59';
@@ -39,6 +42,7 @@ describe('parsePrice', () => {
     expect(parsePrice('2.194,00 TL')).toBe(2194);
     expect(parsePrice('1.020 TL')).toBe(1020);
     expect(parsePrice('914 TL')).toBe(914);
+    expect(parsePrice('350 TL(1,46 TL / Ml)')).toBe(350);
     expect(parsePrice('1,299.90')).toBe(1299.9);
     expect(parsePrice(42)).toBe(42);
   });
@@ -65,6 +69,37 @@ describe('snapshotFromLdJson', () => {
   it('başka ürünün verisi kalmışsa kaydetmez', () => {
     expect(snapshotFromLdJson(TY_URL, [ld('111', '350.00')])).toBeNull();
     expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV999', '350.00')])).toBeNull();
+  });
+  it('başka ürünün verisi kalmışsa sayfadaki fiyat kutusundan okur', () => {
+    const snap = buildSnapshot(TY_URL, {
+      ldTexts: [ld('111', '350.00')],
+      priceText: '1.249,90 TL',
+      referenceText: '1.499 TL',
+      nameText: ' Yeni Renk Ürün ',
+    });
+    expect(snap).toEqual({
+      site: 'trendyol',
+      id: '746559802',
+      name: 'Yeni Renk Ürün',
+      price: 1249.9,
+      ref: 1499,
+      currency: 'TRY',
+      url: 'https://www.trendyol.com/nutriful/ibn-i-sina-macunu-p-746559802',
+    });
+  });
+  it('JSON-LD adresi bu ürünü gösteriyorsa ürün kodu farklı olsa da kabul eder', () => {
+    const snap = buildSnapshot(HB_PM_URL, {
+      ldTexts: [ld('HBV00000GW86G', '440.00', { offers: { price: '440.00', priceCurrency: 'TRY', url: HB_PM_URL } })],
+      priceText: null,
+    });
+    expect(snap?.price).toBe(440);
+  });
+  it('puanı okur', () => {
+    const snap = buildSnapshot(TY_URL, { ldTexts: [ld('746559802', '350.00', { aggregateRating: { ratingValue: 3.9 } })] });
+    expect(snap?.rating).toBe(3.9);
+  });
+  it('ne JSON-LD ne fiyat kutusu varsa null döner', () => {
+    expect(buildSnapshot(TY_URL, { ldTexts: [], priceText: null })).toBeNull();
   });
   it('Hepsiburada -pm- adresinde farklı ürün kodunu kabul eder', () => {
     const snap = snapshotFromLdJson(HB_PM_URL, [ld('HBV00000GW86G', '440.00')]);
