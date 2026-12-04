@@ -70,9 +70,11 @@ export function buildComparison(items: Array<{ key: string; history: ProductHist
   });
 
   const free = columns.filter((c) => c.shippingFree === true).map((c) => c.key);
+  // Farklı para birimlerindeki fiyatlar karşılaştırılamaz.
+  const sameCurrency = new Set(columns.map((c) => c.history.currency)).size === 1;
   return {
     columns,
-    cheapest: keysOfExtreme(columns, (c) => c.current, 'min'),
+    cheapest: sameCurrency ? keysOfExtreme(columns, (c) => c.current, 'min') : [],
     bestRated: keysOfExtreme(columns, (c) => c.rating, 'max'),
     mostRated: keysOfExtreme(columns, (c) => c.ratingCount, 'max'),
     freeShipping: free.length > 0 && free.length < columns.length ? free : [],

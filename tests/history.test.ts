@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addPoint } from '@/lib/history';
+import { addPoint as addPointOrNull } from '@/lib/history';
+import type { ProductHistory } from '@/lib/history';
+
+const addPoint = (h: ProductHistory | undefined, ...rest: [ProductSnapshot, number]) => addPointOrNull(h, ...rest)!;
 import type { ProductSnapshot } from '@/lib/product';
 
 const snap = (price: number, ref?: number): ProductSnapshot => ({

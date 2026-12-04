@@ -33,4 +33,22 @@ describe('buildComparison', () => {
     const c = buildComparison([h('1', [1]), h('2', [2]), h('3', [3]), h('4', [4])]);
     expect(c.columns).toHaveLength(MAX_COMPARE);
   });
+  it('en çok değerlendirilen işaretlenir', () => {
+    const c = buildComparison([h('1', [1], { ratingCount: 10 }), h('2', [2], { ratingCount: 500 })]);
+    expect(c.mostRated).toEqual(['product:trendyol:2']);
+  });
+  it('herkesin kargosu ücretsizse kargo satırında işaret yok', () => {
+    const free = { shipping: { kind: 'free' as const } };
+    expect(buildComparison([h('1', [1], free), h('2', [2], free)]).freeShipping).toEqual([]);
+    expect(buildComparison([h('1', [1], free), h('2', [2])]).freeShipping).toEqual(['product:trendyol:1']);
+  });
+  it('fiyat kaydı olmayan ürün çökertmez', () => {
+    const c = buildComparison([h('1', []), h('2', [5])]);
+    expect(c.columns[0]!.current).toBeNull();
+    expect(c.cheapest).toEqual([]);
+  });
+  it('farklı para birimlerinde en ucuz işaretlenmez', () => {
+    const c = buildComparison([h('1', [10]), h('2', [5], { currency: 'USD' })]);
+    expect(c.cheapest).toEqual([]);
+  });
 });

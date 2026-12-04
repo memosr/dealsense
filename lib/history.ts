@@ -47,12 +47,15 @@ function sameDay(a: number, b: number): boolean {
  * Yeni fiyatı geçmişe ekler. Saf fonksiyondur, kayıt yapmaz.
  * Kural: fiyat ya da üstü çizili fiyat değiştiyse her zaman eklenir;
  * değişmediyse günde en fazla bir nokta tutulur.
+ * Para birimi önceki kayıtlarla uyuşmuyorsa null döner (farklı para birimleri karıştırılmaz).
  */
 export function addPoint(
   history: ProductHistory | undefined,
   snapshot: ProductSnapshot,
   now: number,
-): ProductHistory {
+): ProductHistory | null {
+  if (history && history.points.length > 0 && history.currency !== snapshot.currency) return null;
+
   const base: ProductHistory = history ?? {
     site: snapshot.site,
     id: snapshot.id,
@@ -103,12 +106,6 @@ export async function getHistory(site: string, id: string): Promise<ProductHisto
   return result[key] as ProductHistory | undefined;
 }
 
-export async function saveSnapshot(snapshot: ProductSnapshot): Promise<ProductHistory> {
-  const current = await getHistory(snapshot.site, snapshot.id);
-  const next = addPoint(current, snapshot, Date.now());
-  await browser.storage.local.set({ [historyKey(snapshot.site, snapshot.id)]: next });
-  return next;
-}
 
 /** Listeye eklenmiş (takip edilen) tüm ürünler, en son eklenen başta. */
 export async function listHistories(): Promise<Array<{ key: string; history: ProductHistory }>> {
@@ -121,8 +118,4 @@ export async function listHistories(): Promise<Array<{ key: string; history: Pro
 
 export function isProductKey(key: string): boolean {
   return key.startsWith(PRODUCT_PREFIX);
-}
-
-export async function removeHistory(key: string): Promise<void> {
-  if (isProductKey(key)) await browser.storage.local.remove(key);
 }
