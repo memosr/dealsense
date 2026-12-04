@@ -41,12 +41,14 @@ npm run build    # .output/chrome-mv3 klasörüne derler
 - `entrypoints/sidepanel/`: Bu sayfa, Listem ve karşılaştırma tablosu
 - `lib/product.ts`: site seçicileri ve fiyat okuma (site tasarımı değişirse `SELECTORS` güncellenir)
 - `lib/discount.ts`: "indirim gerçek mi?" kuralı (son 10 gün)
+- `lib/store.ts`: kayıt işlemleri (arka plan betiğinde tek sırada çalışır)
+- `entrypoints/background.ts`: yan paneli açar, kayıtları sıraya koyar
 - `lib/`: fiyat okuma, kayıt ve grafik fonksiyonları
 - `tests/`: birim testleri
 
 ## Uçtan uca test (Playwright)
 
-Gerçek sitelere istek göndermez; Trendyol ve Hepsiburada sayfalarıyla aynı yapıdaki örnek sayfaları kullanır.
+Gerçek sitelere istek göndermez; desteklenen 5 sitenin canlı sayfalarında gözlenen yapıdaki örnek sayfaları kullanır. Beklenmeyen her ağ isteği testi başarısız sayar.
 
 ```bash
 npx playwright install chromium   # ilk seferde bir kez

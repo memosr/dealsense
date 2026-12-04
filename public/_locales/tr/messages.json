@@ -4,7 +4,7 @@
     "description": "Eklentinin adı"
   },
   "extDescription": {
-    "message": "Trendyol, Hepsiburada, Amazon, n11 ve Migros'ta eklediğin ürünlerin fiyat geçmişi ve sahte indirim uyarısı. Veriler cihazında kalır."
+    "message": "Trendyol, Hepsiburada, Amazon, n11 ve Migros'ta eklediğin ürünlerin fiyat geçmişi ve şüpheli indirim uyarısı. Veriler cihazda kalır."
   },
   "actionTitle": {
     "message": "Fiyat geçmişini aç"

@@ -2,6 +2,9 @@ import { defineConfig } from 'wxt';
 
 // Eklentinin ayarları. WXT bu dosyadan manifest.json üretir.
 export default defineConfig({
+  // Vite'ın modulepreload yardımcısı paketin içine bir fetch() koyuyor. Eklentinin hiçbir ağ isteği
+  // yapmadığını inceleyenler için kafa karıştırmasın diye kapatıyoruz.
+  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   manifest: {
     // Ad ve açıklama dile göre public/_locales klasöründen gelir.
     name: '__MSG_extName__',

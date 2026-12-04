@@ -4,7 +4,7 @@
     "description": "Extension name"
   },
   "extDescription": {
-    "message": "Price history and fake-discount alerts for items you add on Trendyol, Hepsiburada, Amazon, n11 and Migros. Data stays on device."
+    "message": "Price history and suspicious-discount alerts for items you add on Trendyol, Hepsiburada, Amazon, n11 and Migros. Data stays local."
   },
   "actionTitle": {
     "message": "Open price history"
