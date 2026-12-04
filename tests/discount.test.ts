@@ -26,7 +26,7 @@ describe('evaluateDiscount', () => {
 
   it('10 günü gördük ve çelişki yok: tutarlı', () => {
     const points: PricePoint[] = [
-      { t: d(14), p: 1000 },
+      { t: d(12), p: 1000 },
       { t: d(7), p: 1000 },
       { t: d(1), p: 850, r: 1000 },
     ];
@@ -79,6 +79,41 @@ describe('evaluateDiscount', () => {
     const points: PricePoint[] = [
       { t: d(10), p: 913.9 },
       { t: d(1), p: 868.3, r: 914 },
+    ];
+    expect(evaluateDiscount(points).status).toBe('consistent');
+  });
+
+  // Claude Code incelemesi Ö3: doğrulanmış iki karşı örnek
+  it('pencereden hemen önce ucuz fiyat görülmüşse "çelişmiyor" demez (A)', () => {
+    const points: PricePoint[] = [
+      { t: d(12), p: 500 },
+      { t: d(2), p: 1000 },
+      { t: d(1), p: 850, r: 1000 },
+    ];
+    expect(evaluateDiscount(points).status).toBe('insufficient');
+  });
+  it('çok eski bir kayıt pencereyi kapsamış saymaz (B)', () => {
+    const points: PricePoint[] = [
+      { t: d(30), p: 1000 },
+      { t: d(2), p: 1000 },
+      { t: d(1), p: 850, r: 1000 },
+    ];
+    expect(evaluateDiscount(points).status).toBe('insufficient');
+  });
+  it('pencereden hemen önceki kayıt iddiayla uyumluysa kapsamış sayar', () => {
+    const points: PricePoint[] = [
+      { t: d(12), p: 1000 },
+      { t: d(4), p: 1000 },
+      { t: d(1), p: 850, r: 1000 },
+    ];
+    expect(evaluateDiscount(points).status).toBe('consistent');
+  });
+  it('pencere başında kayıt varsa daha önceki ucuz fiyat sonucu değiştirmez', () => {
+    const points: PricePoint[] = [
+      { t: d(13), p: 500 },
+      { t: d(10.5), p: 1000 },
+      { t: d(5), p: 1000 },
+      { t: d(1), p: 850, r: 1000 },
     ];
     expect(evaluateDiscount(points).status).toBe('consistent');
   });

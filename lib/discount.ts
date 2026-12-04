@@ -1,7 +1,10 @@
 // "Bu indirim gerçek mi?" kontrolü.
 //
-// Kural (Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği, 1 Ağustos 2026'dan itibaren):
-// indirimden önceki fiyat, indirimin başladığı tarihten önceki son 10 gün içindeki en düşük fiyat olmalı.
+// Kural: Ticari Reklam ve Haksız Ticari Uygulamalar Yönetmeliği'nde 1 Ağustos 2026'da yürürlüğe giren
+// değişiklikle, indirimli satış reklamlarında indirimin başlangıcından önceki son 10 gün içinde uygulanan
+// en düşük fiyat, indirimden önceki fiyat olarak esas alınır.
+// Kaynak: T.C. Ticaret Bakanlığı duyurusu, https://ticaret.gov.tr/haberler
+// (Resmî Gazete'deki yönetmelik metni Aşama 5'te ayrıca kontrol edilecek.)
 //
 // Önemli: Sadece kullanıcının ürüne baktığı günleri biliyoruz. Bu yüzden bir indirimi asla
 // "gerçek" ilan etmeyiz; en fazla "kayıtlarımızla çelişmiyor" deriz.
@@ -9,6 +12,13 @@ import type { PricePoint } from './history';
 
 export const LOOKBACK_DAYS = 10;
 const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * "Pencerenin başını gördük" diyebilmek için pencere başlangıcına ne kadar yakın bir kayıt gerekir.
+ * Pencere içinde ilk 1 gün, ya da pencereden en fazla 2 gün önceki son kayıt.
+ */
+const COVER_INSIDE = DAY;
+const COVER_BEFORE = 2 * DAY;
 
 export type DiscountStatus =
   /** Sayfada üstü çizili fiyat yok: değerlendirilecek bir indirim iddiası yok. */
@@ -45,6 +55,7 @@ export function evaluateDiscount(points: PricePoint[], lookbackDays = LOOKBACK_D
   if (!last || last.r === undefined) return { status: 'no-claim', current: last?.p };
 
   const claimed = last.r;
+  const cheaperThanClaim = (p: number) => claimed - p > tolerance(p);
 
   // İndirimin başlangıcı: sondan geriye doğru, üstü çizili fiyat gösterilen kesintisiz kayıtların ilki.
   let startIndex = sorted.length - 1;
@@ -52,26 +63,36 @@ export function evaluateDiscount(points: PricePoint[], lookbackDays = LOOKBACK_D
   const start = sorted[startIndex]!.t;
   const windowStart = start - lookbackDays * DAY;
 
-  const before = sorted.slice(0, startIndex).filter((pt) => pt.t >= windowStart);
-  const base: DiscountVerdict = {
+  const earlier = sorted.slice(0, startIndex);
+  const inside = earlier.filter((pt) => pt.t >= windowStart);
+  const beforeWindow = earlier.filter((pt) => pt.t < windowStart).at(-1);
+
+  const verdict: DiscountVerdict = {
     status: 'insufficient',
     current: last.p,
     claimed,
     discountSeenSince: start,
-    samplesBefore: before.length,
+    samplesBefore: inside.length,
   };
 
-  if (before.length > 0) {
-    const lowest = before.reduce((min, pt) => (pt.p < min.p ? pt : min));
-    base.lowestBefore = { p: lowest.p, t: lowest.t };
-
+  if (inside.length > 0) {
+    const lowest = inside.reduce((min, pt) => (pt.p < min.p ? pt : min));
+    verdict.lowestBefore = { p: lowest.p, t: lowest.t };
     // Kesin bir gözlem: indirimden önceki 10 günde, sitenin "önceki fiyat" dediğinden daha ucuz gördük.
-    if (claimed - lowest.p > tolerance(lowest.p)) return { ...base, status: 'suspicious' };
-
-    // 10 günün başını görmüşsek (ilk kaydımız pencerenin başında ya da daha eski) çelişki yok diyebiliriz.
-    const firstSeen = sorted[0]!.t;
-    if (firstSeen <= windowStart + DAY) return { ...base, status: 'consistent' };
+    if (cheaperThanClaim(lowest.p)) return { ...verdict, status: 'suspicious' };
   }
 
-  return base;
+  // "Çelişmiyor" diyebilmek için pencerenin başındaki fiyatı bilmeliyiz:
+  // - ya pencerenin ilk gününde bir kaydımız var,
+  // - ya da pencereden hemen önce (en fazla 2 gün) bir kaydımız var ve o fiyat iddiadan ucuz değil.
+  // Pencereden önceki son kayıt iddiadan ucuzsa, fiyatın pencere başında hâlâ o seviyede olup
+  // olmadığını bilemeyiz: "şüpheli" de "çelişmiyor" da diyemeyiz (yetersiz veri).
+  const coveredInside = inside.some((pt) => pt.t <= windowStart + COVER_INSIDE);
+  const coveredBefore =
+    beforeWindow !== undefined && windowStart - beforeWindow.t <= COVER_BEFORE && !cheaperThanClaim(beforeWindow.p);
+
+  if (inside.length > 0 && (coveredInside || coveredBefore)) {
+    return { ...verdict, status: 'consistent' };
+  }
+  return verdict;
 }
