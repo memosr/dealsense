@@ -20,6 +20,10 @@ const U = {
   hbP: 'https://www.hepsiburada.com/ornek-kulakustu-kulaklik-p-HBCV0000DF0F59',
   hbPm: 'https://www.hepsiburada.com/ornek-gece-kremi-pm-HB00000GW86F',
   hbList: 'https://www.hepsiburada.com/ara',
+  amazon: 'https://www.amazon.com.tr/ROG-STRIX-1200P/dp/B09T9P4MSL',
+  amazonOther: 'https://www.amazon.com.tr/Baska-Urun/dp/B0GWLH8Z7D',
+  n11: 'https://www.n11.com/urun/jbl-live-670-bt-nc-kulaklik-49869745',
+  migros: 'https://www.migros.com.tr/super-maylo-kagit-havlu-16li-p-1d95434',
 };
 
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', ...o })}</script>`;
@@ -53,6 +57,21 @@ const pages = {
     offers: offer('2194.00', { url: U.hbP, shippingDetails: { shippingRate: { value: '44.90', currency: 'TRY' } } }) }),
     `<h1>Örnek Kulaküstü Kulaklık</h1><div data-test-id="default-price"><span>2.194,00 TL</span></div><div data-test-id="prev-price"><span>3.999 TL</span></div>
     <div data-test-id="delivery-options">11 saat 54dk içinde sipariş verirsen bugün kargoda</div><div data-test-id="campaigns"><span>300 TL üzeri kargo bedava</span></div>`),
+  // Amazon: JSON-LD yok; fiyat kutusunda görünmez a-offscreen boş, rakamlar ayrı span'lerde
+  [U.amazon]: doc('', `<input type="hidden" id="ASIN" value="B09T9P4MSL"><span id="productTitle"> ROG STRIX 1200P Güç Kaynağı </span>
+    <a id="acrPopover" title="5 yıldız üzerinden 4,7">4,7</a><span id="acrCustomerReviewText">(1.830)</span>
+    <div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen"></span><span aria-hidden="true"><span class="a-price-whole">11.599<span class="a-price-decimal">,</span></span><span class="a-price-fraction">00</span><span class="a-price-symbol">TL</span></span></span>
+    <span class="basisPrice">Önceki Fiyat: <span class="a-price a-text-price" data-a-strike="true"><span class="a-offscreen">11.999,00TL</span></span></span></div>
+    <div id="mir-layout-DELIVERY_BLOCK">ÜCRETSİZ teslimat 7 Aralık Pazartesi</div>`),
+  // n11: JSON-LD ürün kodu adresten farklı, adresi eşleşiyor. "Ücretsiz Kargo" yazıları diğer satıcılara ait.
+  [U.n11]: doc(ld({ name: 'JBL Live 670 BT NC', sku: '127351473862', aggregateRating: { ratingValue: '5.0', ratingCount: '5', reviewCount: '4' },
+    offers: offer('3999.00', { url: U.n11 }) }),
+    `<div class="product-summary"><h1 class="title">JBL Live 670 BT NC</h1><div class="price-wrapper"><div class="oldPrice unDecoration">6.299 TL</div><div class="newPrice"><span>3.999 TL</span></div></div></div>
+    <aside class="pdpSidebar"><div class="otherSellers"><div class="cargoInformation"><span>Tahmini kargoya verilme: 2 gün içinde</span><span class="freeShipment">Ücretsiz Kargo</span></div></div></aside>`),
+  // Migros: önceki fiyat yok; "Money'siz Fiyatı" normal fiyat, "Money ile" ayrı
+  [U.migros]: doc('', `<div class="name-price-wrapper"><h1 class="text-color-black mat-subtitle-1">Süper Maylo Kağıt Havlu 16'lı</h1>
+    <div class="price-container horizontal"><div class="price-content"><span class="price-label">Money'siz Fiyatı</span><div class="price subtitle-1"><span class="single-price-amount">399,95 <span class="currency">TL</span></span></div></div>
+    <div class="money-discount"><span class="money-text">Money ile</span><span class="sale-price">199,95 <span>TL</span></span></div></div><div class="unit-price">(12,49 TL/Adet)</div></div>`),
   // Hepsiburada -pm-: JSON-LD ürün kodu adresle farklı
   [U.hbPm]: doc(ld({ name: 'Örnek Gece Kremi 30 gr', sku: 'HBV00000GW86G', offers: offer('440.00') }),
     `<h1>Örnek Gece Kremi 30 gr</h1><div data-test-id="default-price"><span>440,00 TL</span></div><div data-test-id="prev-price"><span>520 TL</span></div>`),
@@ -67,7 +86,7 @@ const ctx = await chromium.launchPersistentContext(userDataDir, {
 });
 
 const requested = [];
-for (const host of ['https://www.trendyol.com/**', 'https://www.hepsiburada.com/**']) {
+for (const host of ['https://www.trendyol.com/**', 'https://www.hepsiburada.com/**', 'https://www.amazon.com.tr/**', 'https://www.n11.com/**', 'https://www.migros.com.tr/**']) {
   await ctx.route(host, (route) => {
     const url = route.request().url().split('?')[0];
     requested.push(url);
@@ -206,12 +225,52 @@ check('Ürün grubunun puanı ve sayıları', m.includes('★ 4,6 · 2.607 değe
 check('Eşik altında kargo ücretli yazıyor', m.includes('Kargo ücretli: 350 TL ve üzeri siparişte ücretsiz'), m.join(' | '));
 await panel.screenshot({ path: `${OUT}/6-kargo-yorum.png` });
 
+// 7c) Amazon
+const amazonTab = await open(U.amazon);
+check('Amazon ürünü listede değil', (await text('h2')) === 'Bu ürün listende değil', await text('h2'));
+await clickAdd();
+s = await storage();
+const amz = s['product:amazon:B09T9P4MSL'];
+check('Amazon eklendi (fiyat ve önceki fiyat)', amz?.points.at(-1).p === 11599 && amz?.points.at(-1).r === 11999, JSON.stringify(amz?.points.at(-1)));
+m = await metas();
+check('Amazon puan ve değerlendirme', m.includes('★ 4,7 · 1.830 değerlendirme'), m.join(' | '));
+check('Amazon "ÜCRETSİZ teslimat" okundu', m.includes('Kargo ücretsiz'), m.join(' | '));
+await panel.screenshot({ path: `${OUT}/7-amazon.png` });
+
+// 7d) Amazon: sayfa yenilenmeden başka ürüne geçildi ama sayfadaki ASIN eski -> kaydetmemeli
+await amazonTab.evaluate((u) => history.pushState({}, '', u), U.amazonOther);
+await panel.waitForTimeout(800);
+await clickAdd();
+check('Amazon eski sayfa verisi yeni ürüne yazılmadı', !(await productKeys()).includes('product:amazon:B0GWLH8Z7D'));
+check('Kullanıcıya "okunamadı" mesajı gösterildi', (await text('.error'))?.includes('okunamadı'), await text('.error'));
+
+// 7e) n11
+await open(U.n11);
+await clickAdd();
+s = await storage();
+const n11 = s['product:n11:49869745'];
+check('n11 eklendi', n11?.points.at(-1).p === 3999 && n11?.points.at(-1).r === 6299, JSON.stringify(n11?.points.at(-1)));
+m = await metas();
+check('n11 puan, değerlendirme, yorum', m.includes('★ 5,0 · 5 değerlendirme · 4 yorum'), m.join(' | '));
+check('n11: diğer satıcıların kargo yazısı ana ürüne yazılmadı', !m.some((t) => t.startsWith('Kargo')), m.join(' | '));
+
+// 7f) Migros
+await open(U.migros);
+await clickAdd();
+s = await storage();
+const mig = s['product:migros:1d95434'];
+check('Migros eklendi (normal fiyat geçmişte)', mig?.points.at(-1).p === 399.95 && mig?.points.at(-1).r === undefined, JSON.stringify(mig?.points.at(-1)));
+m = await metas();
+check('Migros "Money ile" fiyatı ayrı satırda', m.includes('Money ile ₺199,95'), m.join(' | '));
+check('Migros\'ta indirim kutusu yok', (await panel.locator('.verdict').count()) === 0);
+await panel.screenshot({ path: `${OUT}/8-migros.png` });
+
 // 8) Listem ve karşılaştırma
 await panel.getByRole('button', { name: /^Listem/ }).click();
 await panel.waitForTimeout(400);
 const listCount = await panel.locator('.item').count();
-check('Listemde 7 ürün var', listCount === 7, String(listCount));
-check('Sekmede sayı doğru', (await text('.tab.active'))?.includes('(7)'), await text('.tab.active'));
+check('Listemde 10 ürün var', listCount === 10, String(listCount));
+check('Sekmede sayı doğru', (await text('.tab.active'))?.includes('(10)'), await text('.tab.active'));
 await panel.screenshot({ path: `${OUT}/4-listem.png` });
 await panel.getByRole('checkbox', { name: 'Örnek ANC Kulaklık karşılaştırmaya ekle' }).check();
 await panel.getByRole('checkbox', { name: 'Örnek Airfryer XL karşılaştırmaya ekle' }).check();
