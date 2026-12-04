@@ -315,8 +315,6 @@ async function compareView(): Promise<HTMLElement> {
     body.append(tr);
   };
   row('Güncel fiyat', (c) => (c.current !== null ? money(c.current, c.history.currency) : '-'), cheapest);
-  row('En düşük (gördüğümüz)', (c) => (c.lowestSeen !== null ? money(c.lowestSeen, c.history.currency) : '-'));
-  row('En yüksek (gördüğümüz)', (c) => (c.highestSeen !== null ? money(c.highestSeen, c.history.currency) : '-'));
   row('İndirim durumu', (c) => STATUS_LABEL[c.status]);
   row('Kargo', (c) => shippingShort(c.history.shipping, c.current), freeShipping);
   row('Puan', (c) => (c.rating !== null ? formatRating(c.rating) : '-'), bestRated);
