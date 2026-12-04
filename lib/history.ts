@@ -1,15 +1,17 @@
 // Fiyat geçmişi: veri modeli ve cihazdaki kayıt işlemleri.
-import type { ProductSnapshot } from './product';
+import type { ProductSnapshot, Site } from './product';
 
 export interface PricePoint {
   /** Kayıt zamanı (ms) */
   t: number;
-  /** Fiyat */
+  /** Sitenin gösterdiği fiyat */
   p: number;
+  /** Sitenin üstü çizili gösterdiği "önceki fiyat" (varsa) */
+  r?: number;
 }
 
 export interface ProductHistory {
-  site: ProductSnapshot['site'];
+  site: Site;
   id: string;
   name: string;
   url: string;
@@ -29,7 +31,8 @@ function sameDay(a: number, b: number): boolean {
 
 /**
  * Yeni fiyatı geçmişe ekler. Saf fonksiyondur, kayıt yapmaz.
- * Kural: fiyat değiştiyse her zaman eklenir; değişmediyse günde en fazla bir nokta tutulur.
+ * Kural: fiyat ya da üstü çizili fiyat değiştiyse her zaman eklenir;
+ * değişmediyse günde en fazla bir nokta tutulur.
  */
 export function addPoint(
   history: ProductHistory | undefined,
@@ -47,8 +50,13 @@ export function addPoint(
 
   const points = [...base.points];
   const last = points[points.length - 1];
-  const unchangedToday = last && last.p === snapshot.price && sameDay(last.t, now);
-  if (!unchangedToday) points.push({ t: now, p: snapshot.price });
+  const unchangedToday =
+    last && last.p === snapshot.price && last.r === snapshot.ref && sameDay(last.t, now);
+  if (!unchangedToday) {
+    const point: PricePoint = { t: now, p: snapshot.price };
+    if (snapshot.ref !== undefined) point.r = snapshot.ref;
+    points.push(point);
+  }
 
   return {
     ...base,

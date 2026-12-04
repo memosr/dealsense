@@ -9,8 +9,8 @@ export default defineConfig({
     default_locale: 'en',
     // En az izin: kayıt için storage, grafik için sidePanel.
     permissions: ['storage', 'sidePanel'],
-    // Yan panelin açık sekmenin adresini görebilmesi için gerekli. Sadece Trendyol.
-    host_permissions: ['https://www.trendyol.com/*'],
+    // Yan panelin açık sekmenin adresini görebilmesi için gerekli. Sadece desteklenen siteler.
+    host_permissions: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*'],
     action: {
       default_title: '__MSG_actionTitle__',
     },

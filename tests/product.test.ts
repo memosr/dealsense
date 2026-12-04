@@ -1,31 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrice, snapshotFromLdJson, trendyolProductId } from '@/lib/product';
+import { detectProduct, parsePrice, snapshotFromLdJson } from '@/lib/product';
 
-const URL_OK = 'https://www.trendyol.com/nutriful/ibn-i-sina-macunu-p-746559802?boutiqueId=61';
+const TY_URL = 'https://www.trendyol.com/nutriful/ibn-i-sina-macunu-p-746559802?boutiqueId=61';
+const HB_P_URL = 'https://www.hepsiburada.com/jbl-tune-730bt-p-HBCV0000DF0F59';
+const HB_PM_URL = 'https://www.hepsiburada.com/menard-tsukika-cream-pm-HB00000GW86F';
 
-const ld = (sku: string, price: unknown) =>
+const ld = (sku: string, price: unknown, extra: Record<string, unknown> = {}) =>
   JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'Product',
-    name: 'Nutriful Macun',
+    name: 'Örnek Ürün',
     sku,
+    ...extra,
     offers: { '@type': 'Offer', price, priceCurrency: 'TRY' },
   });
 
-describe('trendyolProductId', () => {
-  it('ürün numarasını bulur', () => {
-    expect(trendyolProductId(URL_OK)).toBe('746559802');
+describe('detectProduct', () => {
+  it('Trendyol ürün kodunu bulur', () => {
+    expect(detectProduct(TY_URL)).toEqual({ site: 'trendyol', id: '746559802' });
+  });
+  it('Hepsiburada -p- ve -pm- adreslerini bulur', () => {
+    expect(detectProduct(HB_P_URL)).toEqual({ site: 'hepsiburada', id: 'HBCV0000DF0F59' });
+    expect(detectProduct(HB_PM_URL)).toEqual({ site: 'hepsiburada', id: 'HB00000GW86F' });
   });
   it('ürün sayfası değilse null döner', () => {
-    expect(trendyolProductId('https://www.trendyol.com/sr?q=telefon')).toBeNull();
-    expect(trendyolProductId('https://www.hepsiburada.com/x-p-123')).toBeNull();
+    expect(detectProduct('https://www.trendyol.com/sr?q=telefon')).toBeNull();
+    expect(detectProduct('https://www.hepsiburada.com/ara?q=kulaklik')).toBeNull();
+    expect(detectProduct('https://www.amazon.com.tr/dp/B0CCSVYWMH')).toBeNull();
+    expect(detectProduct('bozuk adres')).toBeNull();
   });
 });
 
 describe('parsePrice', () => {
   it('farklı biçimleri okur', () => {
     expect(parsePrice('350.00')).toBe(350);
+    expect(parsePrice('868.3')).toBe(868.3);
     expect(parsePrice('36.999,00TL')).toBe(36999);
+    expect(parsePrice('2.194,00 TL')).toBe(2194);
+    expect(parsePrice('1.020 TL')).toBe(1020);
+    expect(parsePrice('914 TL')).toBe(914);
     expect(parsePrice('1,299.90')).toBe(1299.9);
     expect(parsePrice(42)).toBe(42);
   });
@@ -38,22 +51,34 @@ describe('parsePrice', () => {
 });
 
 describe('snapshotFromLdJson', () => {
-  it('ürün özetini çıkarır ve adresi temizler', () => {
-    const snap = snapshotFromLdJson(URL_OK, ['{bozuk', ld('746559802', '350.00')]);
+  it('Trendyol ürün özetini çıkarır ve adresi temizler', () => {
+    const snap = snapshotFromLdJson(TY_URL, ['{bozuk', ld('746559802', '350.00')]);
     expect(snap).toEqual({
       site: 'trendyol',
       id: '746559802',
-      name: 'Nutriful Macun',
+      name: 'Örnek Ürün',
       price: 350,
       currency: 'TRY',
       url: 'https://www.trendyol.com/nutriful/ibn-i-sina-macunu-p-746559802',
     });
   });
   it('başka ürünün verisi kalmışsa kaydetmez', () => {
-    expect(snapshotFromLdJson(URL_OK, [ld('111', '350.00')])).toBeNull();
+    expect(snapshotFromLdJson(TY_URL, [ld('111', '350.00')])).toBeNull();
+    expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV999', '350.00')])).toBeNull();
+  });
+  it('Hepsiburada -pm- adresinde farklı ürün kodunu kabul eder', () => {
+    const snap = snapshotFromLdJson(HB_PM_URL, [ld('HBV00000GW86G', '440.00')]);
+    expect(snap?.site).toBe('hepsiburada');
+    expect(snap?.id).toBe('HB00000GW86F');
+    expect(snap?.price).toBe(440);
   });
   it('@graph içindeki ürünü de bulur', () => {
     const graph = JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, JSON.parse(ld('746559802', 99))] });
-    expect(snapshotFromLdJson(URL_OK, [graph])?.price).toBe(99);
+    expect(snapshotFromLdJson(TY_URL, [graph])?.price).toBe(99);
+  });
+  it('üstü çizili fiyatı sadece güncel fiyattan yüksekse alır', () => {
+    expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV0000DF0F59', '2194.00')], '3.999 TL')?.ref).toBe(3999);
+    expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV0000DF0F59', '2194.00')], '2.000 TL')?.ref).toBeUndefined();
+    expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV0000DF0F59', '2194.00')], null)?.ref).toBeUndefined();
   });
 });

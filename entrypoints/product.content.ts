@@ -1,28 +1,44 @@
-// Trendyol ürün sayfalarında çalışır: sayfadaki fiyatı okur ve cihazda saklar.
+// Trendyol ve Hepsiburada ürün sayfalarında çalışır: sayfadaki fiyatı okur ve cihazda saklar.
 // Siteye ek istek göndermez; sadece kullanıcının açtığı sayfayı okur.
-import { snapshotFromLdJson } from '@/lib/product';
+import { REFERENCE_PRICE_SELECTORS, detectProduct, snapshotFromLdJson } from '@/lib/product';
 import { CONSENT_KEY, hasConsent, saveSnapshot } from '@/lib/history';
 
+/** Fiyat kutusu sayfa yüklendikten biraz sonra çizildiği için kısa bir bekleme. */
+const SETTLE_MS = 2000;
+
 export default defineContentScript({
-  matches: ['https://www.trendyol.com/*'],
+  matches: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*'],
   runAt: 'document_idle',
   main(ctx) {
     const capture = async () => {
       if (!(await hasConsent())) return; // Kullanıcı onay vermeden hiçbir şey kaydedilmez.
 
+      const product = detectProduct(location.href);
+      if (!product) return;
+
       const ldTexts = Array.from(
         document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]'),
         (script) => script.textContent ?? '',
       );
-      const snapshot = snapshotFromLdJson(location.href, ldTexts);
+
+      let referenceText: string | null = null;
+      for (const selector of REFERENCE_PRICE_SELECTORS[product.site]) {
+        const text = document.querySelector(selector)?.textContent?.trim();
+        if (text) {
+          referenceText = text;
+          break;
+        }
+      }
+
+      const snapshot = snapshotFromLdJson(location.href, ldTexts, referenceText);
       if (snapshot) await saveSnapshot(snapshot);
     };
 
-    capture();
+    ctx.setTimeout(capture, SETTLE_MS);
 
-    // Trendyol sayfa yenilemeden adres değiştirebilir; yeni ürünü de yakala.
+    // Site sayfa yenilemeden adres değiştirebilir; yeni ürünü de yakala.
     ctx.addEventListener(window, 'wxt:locationchange', () => {
-      ctx.setTimeout(capture, 1500);
+      ctx.setTimeout(capture, SETTLE_MS);
     });
 
     // Kullanıcı yan panelde onay verdiğinde açık sayfayı hemen kaydet.

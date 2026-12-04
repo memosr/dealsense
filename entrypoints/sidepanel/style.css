@@ -98,3 +98,49 @@ button.primary:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+
+.small {
+  font-size: 12px;
+}
+
+.site {
+  margin: 0 0 2px !important;
+}
+
+.verdict {
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+}
+
+.verdict h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.verdict p {
+  margin: 0 0 4px !important;
+}
+
+.verdict-suspicious {
+  background: #fff1f0;
+  border-color: #f5b5b0;
+}
+
+.verdict-suspicious h3 {
+  color: #b42318;
+}
+
+.verdict-consistent {
+  background: #effaf3;
+  border-color: #a8dfbd;
+}
+
+.verdict-consistent h3 {
+  color: #1a7f37;
+}
+
+.verdict-insufficient {
+  background: #f6f8fa;
+}
