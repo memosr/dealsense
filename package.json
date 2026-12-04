@@ -10,9 +10,11 @@
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
     "test": "vitest run",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "e2e": "wxt build && node e2e/stage4.mjs"
   },
   "devDependencies": {
+    "playwright": "^1.63.0",
     "typescript": "5.9.3",
     "vitest": "5.1.2",
     "wxt": "0.21.5"

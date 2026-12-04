@@ -30,3 +30,12 @@ npm run build    # .output/chrome-mv3 klasörüne derler
 - `entrypoints/sidepanel/`: fiyat geçmişi grafiği
 - `lib/`: fiyat okuma, kayıt ve grafik fonksiyonları
 - `tests/`: birim testleri
+
+## Uçtan uca test (Playwright)
+
+Gerçek sitelere istek göndermez; Trendyol ve Hepsiburada sayfalarıyla aynı yapıdaki örnek sayfaları kullanır.
+
+```bash
+npx playwright install chromium   # ilk seferde bir kez
+npm run e2e                       # ekran görüntüleri e2e/screenshots klasörüne yazılır
+```
