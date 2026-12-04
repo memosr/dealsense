@@ -1,7 +1,7 @@
 // Trendyol ürün sayfalarında çalışır: sayfadaki fiyatı okur ve cihazda saklar.
 // Siteye ek istek göndermez; sadece kullanıcının açtığı sayfayı okur.
 import { snapshotFromLdJson } from '@/lib/product';
-import { hasConsent, saveSnapshot } from '@/lib/history';
+import { CONSENT_KEY, hasConsent, saveSnapshot } from '@/lib/history';
 
 export default defineContentScript({
   matches: ['https://www.trendyol.com/*'],
@@ -24,5 +24,12 @@ export default defineContentScript({
     ctx.addEventListener(window, 'wxt:locationchange', () => {
       ctx.setTimeout(capture, 1500);
     });
+
+    // Kullanıcı yan panelde onay verdiğinde açık sayfayı hemen kaydet.
+    const onStorageChange = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === 'local' && changes[CONSENT_KEY]?.newValue === true) capture();
+    };
+    browser.storage.onChanged.addListener(onStorageChange);
+    ctx.onInvalidated(() => browser.storage.onChanged.removeListener(onStorageChange));
   },
 });

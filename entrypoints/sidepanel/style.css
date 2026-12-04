@@ -1,11 +1,100 @@
+:root {
+  --text: #1f2328;
+  --muted: #59636e;
+  --border: #d1d9e0;
+  --accent: #f27a1a;
+  --bg: #ffffff;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 14px;
-  color: #1f2328;
-  background: #fff;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
 }
 
 main {
   padding: 16px;
+}
+
+.card h1,
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.card p {
+  margin: 0 0 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.name {
+  font-weight: 600;
+}
+
+.price {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+}
+
+.stats dt {
+  color: var(--muted);
+}
+
+.stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+.chart {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 4px 0;
+  margin-bottom: 12px;
+}
+
+.chart .line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.chart .dot {
+  fill: var(--accent);
+}
+
+.chart .grid {
+  stroke: var(--border);
+  stroke-dasharray: 2 3;
+}
+
+.chart .label {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+button.primary {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button.primary:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
