@@ -13,6 +13,8 @@ export default defineConfig({
     host_permissions: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*'],
     action: {
       default_title: '__MSG_actionTitle__',
+      // Simgeler scripts/make-icons.py ile üretilir.
+      default_icon: { 16: 'icon/16.png', 32: 'icon/32.png', 48: 'icon/48.png', 128: 'icon/128.png' },
     },
   },
 });
