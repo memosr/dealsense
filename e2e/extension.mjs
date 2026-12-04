@@ -16,6 +16,7 @@ const U = {
   tyDiscount: 'https://www.trendyol.com/ornek/airfryer-xl-p-757288453',
   tyPlain: 'https://www.trendyol.com/ornek/macun-p-746559802',
   tyVariant: 'https://www.trendyol.com/ornek/macun-buyuk-boy-p-746559900',
+  tyGroup: 'https://www.trendyol.com/ornek/kablo-koruyucu-p-1078166090',
   hbP: 'https://www.hepsiburada.com/ornek-kulakustu-kulaklik-p-HBCV0000DF0F59',
   hbPm: 'https://www.hepsiburada.com/ornek-gece-kremi-pm-HB00000GW86F',
   hbList: 'https://www.hepsiburada.com/ara',
@@ -25,21 +26,33 @@ const ld = (o) => `<script type="application/ld+json">${JSON.stringify({ '@conte
 const offer = (price, extra = {}) => ({ '@type': 'Offer', price, priceCurrency: 'TRY', ...extra });
 // Önerilen ürün kutusu: kendi "eski fiyat"ı var, ana ürünün fiyatı sanılmamalı.
 const recs = `<section class="widget"><div class="price-price-wrapper"><div data-testid="current-price">599 TL</div><div data-testid="old-price" class="price-old-price">699 TL</div></div></section>`;
+const tyShip = (badge) => `<div class="delivery-info-card" data-testid="delivery-info-card"><span data-testid="delivery-info-free-shipping-badge">${badge}</span><div data-testid="delivery-info-cargo-row">Tahmini 9 Aralık Çarşamba Kapında!</div></div>`;
 const doc = (head, body) => `<!doctype html><html lang="tr"><head><meta charset="utf-8">${head}</head><body>${body}${recs}</body></html>`;
 
 const pages = {
   // Trendyol kampanyalı ürün
-  [U.tyCampaign]: doc(ld({ name: 'Örnek ANC Kulaklık', sku: '819066262', aggregateRating: { ratingValue: 3.9 }, offers: offer('868.3') }),
-    `<h1 class="product-title">Örnek ANC Kulaklık</h1><div class="campaign-price-wrapper"><p class="new-price">868,30 TL</p><div class="campaign-price-content"><p class="old-price">914 TL</p></div></div>`),
+  [U.tyCampaign]: doc(ld({ name: 'Örnek ANC Kulaklık', sku: '819066262', aggregateRating: { ratingValue: 3.9, ratingCount: 1204, reviewCount: 402 }, offers: offer('868.3') }),
+    `<h1 class="product-title">Örnek ANC Kulaklık</h1><div class="campaign-price-wrapper"><p class="new-price">868,30 TL</p><div class="campaign-price-content"><p class="old-price">914 TL</p></div></div>${tyShip('Ücretsiz Kargo')}`),
   // Trendyol normal indirimli ürün (Trendyol'un kendi "Son 30 günün en düşük fiyatı" kutusu)
-  [U.tyDiscount]: doc(ld({ name: 'Örnek Airfryer XL', sku: '757288453', aggregateRating: { ratingValue: 4.4 }, offers: offer('2018.7') }),
-    `<h1 class="product-title">Örnek Airfryer XL</h1><div class="price-wrapper"><button class="price lowest-price" aria-label="Fiyat geçmişi butonu"><div class="lowest-price-label"><span>Son 30 Günün En Düşük Fiyatı!</span></div><div class="price-view"><span class="original">4.999 TL</span><span class="discounted">2.018,70 TL</span></div></button></div>`),
+  // Not: JSON-LD kargo ücreti 49.99 gösteriyor ama sayfada "Ücretsiz Kargo" yazıyor (canlıda görüldüğü gibi).
+  [U.tyDiscount]: doc(ld({ name: 'Örnek Airfryer XL', sku: '757288453', aggregateRating: { ratingValue: 4.4, ratingCount: 89, reviewCount: 48 },
+    offers: offer('2018.7', { shippingDetails: { shippingRate: { value: '49.99', currency: 'TRY' } } }) }),
+    `<h1 class="product-title">Örnek Airfryer XL</h1><div class="price-wrapper"><button class="price lowest-price" aria-label="Fiyat geçmişi butonu"><div class="lowest-price-label"><span>Son 30 Günün En Düşük Fiyatı!</span></div><div class="price-view"><span class="original">4.999 TL</span><span class="discounted">2.018,70 TL</span></div></button></div>${tyShip('Ücretsiz Kargo')}`),
   // Trendyol indirimsiz ürün
   [U.tyPlain]: doc(ld({ name: 'Örnek Macun', sku: '746559802', offers: offer('350.00') }),
     `<h1 class="product-title">Örnek Macun</h1><div class="price-wrapper"><div class="price normal-price" data-testid="normal-price"><div class="price-container"><span class="discounted">350 TL</span><span class="unit">(1,46 TL / Ml)</span></div></div></div>`),
-  // Hepsiburada -p-
-  [U.hbP]: doc(ld({ name: 'Örnek Kulaküstü Kulaklık', sku: 'HBCV0000DF0F59', gtin: '1200130029837', offers: offer('2194.00', { url: U.hbP }) }),
-    `<h1>Örnek Kulaküstü Kulaklık</h1><div data-test-id="default-price"><span>2.194,00 TL</span></div><div data-test-id="prev-price"><span>3.999 TL</span></div>`),
+  // Trendyol varyantlı ürün grubu (ProductGroup) + "Sepette" fiyat + eşikli kargo
+  [U.tyGroup]: `<!doctype html><html lang="tr"><head><meta charset="utf-8"><script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org', '@type': 'ProductGroup', productGroupID: '1078166090', sku: '1078166090', name: 'Örnek Kablo Koruyucu',
+    aggregateRating: { ratingValue: 4.6, ratingCount: 2607, reviewCount: 1016 },
+    hasVariant: [{ '@type': 'Product', sku: '1158949280', offers: offer('151.9') }] })}</script></head><body>
+    <h1 class="product-title">Örnek Kablo Koruyucu Pembe</h1><div class="price-wrapper"><div class="price campaign-price"><div class="campaign-price-content"><div class="campaign-price-wrapper"><p class="text">Sepette</p><p class="new-price">132,10 TL</p></div><p class="old-price">139,05 TL</p></div></div></div>
+    ${tyShip('350 TL ve Üzeri Kargo Bedava')}${recs}</body></html>`,
+  // Hepsiburada -p-: JSON-LD kargo 44.90 diyor, sayfada "300 TL üzeri kargo bedava" (canlıda görüldüğü gibi)
+  [U.hbP]: doc(ld({ name: 'Örnek Kulaküstü Kulaklık', sku: 'HBCV0000DF0F59', gtin: '1200130029837', aggregateRating: { ratingValue: 4.6, ratingCount: 141 },
+    offers: offer('2194.00', { url: U.hbP, shippingDetails: { shippingRate: { value: '44.90', currency: 'TRY' } } }) }),
+    `<h1>Örnek Kulaküstü Kulaklık</h1><div data-test-id="default-price"><span>2.194,00 TL</span></div><div data-test-id="prev-price"><span>3.999 TL</span></div>
+    <div data-test-id="delivery-options">11 saat 54dk içinde sipariş verirsen bugün kargoda</div><div data-test-id="campaigns"><span>300 TL üzeri kargo bedava</span></div>`),
   // Hepsiburada -pm-: JSON-LD ürün kodu adresle farklı
   [U.hbPm]: doc(ld({ name: 'Örnek Gece Kremi 30 gr', sku: 'HBV00000GW86G', offers: offer('440.00') }),
     `<h1>Örnek Gece Kremi 30 gr</h1><div data-test-id="default-price"><span>440,00 TL</span></div><div data-test-id="prev-price"><span>520 TL</span></div>`),
@@ -128,6 +141,10 @@ let s = await storage();
 const tyDiscountLast = s['product:trendyol:757288453']?.points.at(-1);
 check('Ekle ile kaydedildi (Trendyol normal indirim)', tyDiscountLast?.p === 2018.7 && tyDiscountLast?.r === 4999, JSON.stringify(tyDiscountLast));
 check('Trendyol puanı okundu', s['product:trendyol:757288453']?.rating === 4.4);
+const metas = async () => (await panel.locator('.meta').allTextContents()).map((t) => t.trim());
+let m = await metas();
+check('Puan, değerlendirme ve yorum sayısı görünüyor', m.includes('★ 4,4 · 89 değerlendirme · 48 yorum'), m.join(' | '));
+check('JSON-LD 49,99 TL dese de sayfadaki "Ücretsiz Kargo" esas alındı', m.includes('Kargo ücretsiz'), m.join(' | '));
 check('Panel: yetersiz veri', (await text('.verdict h3')) === 'Henüz yeterli veri yok', await text('.verdict h3'));
 
 // 3) Listedeki ürün sayfası açılınca kendiliğinden güncellenir: şüpheli indirim
@@ -145,6 +162,7 @@ s = await storage();
 const plainLast = s['product:trendyol:746559802']?.points.at(-1);
 check('İndirimsiz üründe üstü çizili fiyat yok', plainLast?.p === 350 && plainLast?.r === undefined, JSON.stringify(plainLast));
 check('Panelde indirim kutusu yok', (await panel.locator('.verdict').count()) === 0);
+check('Kargo bilgisi olmayan sayfada kargo satırı yok', !(await metas()).some((t) => t.startsWith('Kargo')));
 
 // 5) Sayfa yenilenmeden başka ürüne geçiş (renk/boy seçimi gibi): eski JSON-LD kalır, fiyat kutusundan okunur
 const plainTab = (await ctx.pages()).find((p) => p.url() === U.tyPlain);
@@ -165,6 +183,9 @@ check('Eski ürünün kaydı bozulmadı', s['product:trendyol:746559802'].points
 // 6) Hepsiburada -p-: listede, kendiliğinden güncellenir, tutarlı
 await open(U.hbP);
 check('HB: kayıtlarla çelişmiyor', (await text('.verdict h3')) === 'Kayıtlarımızla çelişmiyor', await text('.verdict h3'));
+m = await metas();
+check('HB: 300 TL eşiği aşıldı, kargo ücretsiz', m.includes('Kargo ücretsiz (300 TL ve üzeri)'), m.join(' | '));
+check('HB: değerlendirme sayısı', m.includes('★ 4,6 · 141 değerlendirme'), m.join(' | '));
 await panel.screenshot({ path: `${OUT}/3-hepsiburada-tutarli.png` });
 
 // 7) Hepsiburada -pm-: Ekle
@@ -174,21 +195,36 @@ s = await storage();
 const pmLast = s['product:hepsiburada:HB00000GW86F']?.points.at(-1);
 check('HB -pm- eklendi', pmLast?.p === 440 && pmLast?.r === 520, JSON.stringify(pmLast));
 
+// 7b) Trendyol ürün grubu: puan gruptan, fiyat "Sepette" kutusundan, eşik altında kargo ücretli
+await open(U.tyGroup);
+await clickAdd();
+s = await storage();
+const grp = s['product:trendyol:1078166090'];
+check('Ürün grubu sayfası eklendi', grp?.points.at(-1).p === 132.1 && grp?.points.at(-1).r === 139.05, JSON.stringify(grp?.points.at(-1)));
+m = await metas();
+check('Ürün grubunun puanı ve sayıları', m.includes('★ 4,6 · 2.607 değerlendirme · 1.016 yorum'), m.join(' | '));
+check('Eşik altında kargo ücretli yazıyor', m.includes('Kargo ücretli: 350 TL ve üzeri siparişte ücretsiz'), m.join(' | '));
+await panel.screenshot({ path: `${OUT}/6-kargo-yorum.png` });
+
 // 8) Listem ve karşılaştırma
 await panel.getByRole('button', { name: /^Listem/ }).click();
 await panel.waitForTimeout(400);
 const listCount = await panel.locator('.item').count();
-check('Listemde 6 ürün var', listCount === 6, String(listCount));
-check('Sekmede sayı doğru', (await text('.tab.active'))?.includes('(6)'), await text('.tab.active'));
+check('Listemde 7 ürün var', listCount === 7, String(listCount));
+check('Sekmede sayı doğru', (await text('.tab.active'))?.includes('(7)'), await text('.tab.active'));
 await panel.screenshot({ path: `${OUT}/4-listem.png` });
 await panel.getByRole('checkbox', { name: 'Örnek ANC Kulaklık karşılaştırmaya ekle' }).check();
 await panel.getByRole('checkbox', { name: 'Örnek Airfryer XL karşılaştırmaya ekle' }).check();
-await panel.getByRole('checkbox', { name: 'Örnek Macun karşılaştırmaya ekle' }).check();
+await panel.getByRole('checkbox', { name: 'Örnek Kablo Koruyucu Pembe karşılaştırmaya ekle' }).check();
 check('3 seçince 4. seçilemiyor', await panel.getByRole('checkbox', { name: 'Örnek Gece Kremi 30 gr karşılaştırmaya ekle' }).isDisabled());
 await panel.getByRole('button', { name: 'Karşılaştır (3)' }).click();
 await panel.waitForTimeout(400);
 const bestCells = await panel.locator('td.best').allTextContents();
-check('En ucuz ve en yüksek puan işaretli', bestCells.includes('₺350,00') && bestCells.includes('4.4'), bestCells.join(' | '));
+check('En ucuz, en yüksek puan, en çok değerlendirme işaretli',
+  bestCells.includes('₺132,10') && bestCells.includes('4,6') && bestCells.includes('2.607'), bestCells.join(' | '));
+check('Kargo satırı: ücretsiz olanlar işaretli', bestCells.filter((t) => t === 'Ücretsiz').length === 2, bestCells.join(' | '));
+const rowText = async (label) => (await panel.locator('tbody tr', { has: panel.locator('th', { hasText: label }) }).first().textContent())?.trim();
+check('Kargo satırında eşik yazıyor', (await rowText('Kargo'))?.includes('350 TL üzeri ücretsiz'), await rowText('Kargo'));
 await panel.screenshot({ path: `${OUT}/5-karsilastirma.png` });
 
 // 9) Listeden çıkarma
