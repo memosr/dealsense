@@ -49,6 +49,11 @@ main {
   font-size: 13px;
 }
 
+.meta.member {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .meta.ship-free {
   color: #1a7f37;
   font-weight: 600;

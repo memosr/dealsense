@@ -26,10 +26,20 @@ describe('detectProduct', () => {
     expect(detectProduct(HB_P_URL)).toEqual({ site: 'hepsiburada', id: 'HBCV0000DF0F59' });
     expect(detectProduct(HB_PM_URL)).toEqual({ site: 'hepsiburada', id: 'HB00000GW86F' });
   });
+  it('Amazon, n11 ve Migros ürün kodlarını bulur', () => {
+    expect(detectProduct('https://www.amazon.com.tr/ROG-STRIX/dp/B09T9P4MSL?th=1')).toEqual({ site: 'amazon', id: 'B09T9P4MSL' });
+    expect(detectProduct('https://www.amazon.com.tr/gp/product/B09T9P4MSL/')).toEqual({ site: 'amazon', id: 'B09T9P4MSL' });
+    expect(detectProduct('https://www.n11.com/urun/jbl-live-670-bt-nc-kulaklik-49869745?magaza=x&renk=mavi')).toEqual({ site: 'n11', id: '49869745' });
+    expect(detectProduct('https://www.migros.com.tr/super-maylo-kagit-havlu-16li-p-1d95434')).toEqual({ site: 'migros', id: '1d95434' });
+  });
   it('ürün sayfası değilse null döner', () => {
     expect(detectProduct('https://www.trendyol.com/sr?q=telefon')).toBeNull();
     expect(detectProduct('https://www.hepsiburada.com/ara?q=kulaklik')).toBeNull();
-    expect(detectProduct('https://www.amazon.com.tr/dp/B0CCSVYWMH')).toBeNull();
+    expect(detectProduct('https://www.amazon.com.tr/s?k=kulaklik')).toBeNull();
+    expect(detectProduct('https://www.n11.com/arama?q=kulaklik')).toBeNull();
+    expect(detectProduct('https://www.migros.com.tr/sut-kahvaltilik-c-4')).toBeNull();
+    expect(detectProduct('https://www.migros.com.tr/migroskop-urunleri-dt-3')).toBeNull();
+    expect(detectProduct('https://www.sahibinden.com/ilan/x-123')).toBeNull();
     expect(detectProduct('bozuk adres')).toBeNull();
   });
 });
@@ -169,5 +179,61 @@ describe('puan, değerlendirme ve ürün grubu', () => {
     const snap = buildSnapshot(TY_URL, { ldTexts: [group('1078166090')], priceText: '599 TL', nameText: 'Yeni Ürün' });
     expect(snap?.price).toBe(599);
     expect(snap?.rating).toBeUndefined();
+  });
+});
+
+describe('Amazon, n11 ve Migros sayfaları', () => {
+  // Yapılar Aralık 2026'da canlı sayfalarda görülen metinlerdir.
+  const AMZ = 'https://www.amazon.com.tr/ROG-STRIX/dp/B09T9P4MSL?th=1';
+  it('Amazon: fiyat, önceki fiyat, puan, değerlendirme ve ücretsiz teslimat', () => {
+    const snap = buildSnapshot(AMZ, {
+      ldTexts: [],
+      priceText: '11.599,00TL',
+      referenceText: '11.999,00TL',
+      nameText: 'ROG STRIX 1200P',
+      ratingText: '5 yıldız üzerinden 4,7',
+      ratingCountText: '(1.830)',
+      shippingText: 'ÜCRETSİZ teslimat 7 Aralık Pazartesi',
+      domId: 'B09T9P4MSL',
+    });
+    expect(snap).toMatchObject({
+      site: 'amazon',
+      id: 'B09T9P4MSL',
+      price: 11599,
+      ref: 11999,
+      rating: 4.7,
+      ratingCount: 1830,
+      shipping: { kind: 'free' },
+      url: 'https://www.amazon.com.tr/ROG-STRIX/dp/B09T9P4MSL',
+    });
+  });
+  it('Amazon: sayfadaki ürün kodu adresle uyuşmuyorsa kaydetmez', () => {
+    expect(buildSnapshot(AMZ, { ldTexts: [], priceText: '100 TL', domId: 'B000000000' })).toBeNull();
+  });
+  it('n11: JSON-LD ürün kodu farklı ama adresi bu ürünü gösteriyor', () => {
+    const url = 'https://www.n11.com/urun/jbl-live-670-kulaklik-49869745?magaza=x';
+    const snap = buildSnapshot(url, {
+      ldTexts: [
+        JSON.stringify({
+          '@type': 'Product',
+          sku: '127351473862',
+          name: 'JBL Live 670',
+          offers: { price: '3999.00', priceCurrency: 'TRY', url: 'https://www.n11.com/urun/jbl-live-670-kulaklik-49869745' },
+          aggregateRating: { ratingValue: '5.0', ratingCount: '5', reviewCount: '4' },
+        }),
+      ],
+      referenceText: '6.299 TL',
+    });
+    expect(snap).toMatchObject({ site: 'n11', id: '49869745', price: 3999, ref: 6299, rating: 5, ratingCount: 5, reviewCount: 4 });
+  });
+  it('Migros: normal fiyat geçmişe, Money fiyatı ayrı', () => {
+    const snap = buildSnapshot('https://www.migros.com.tr/super-maylo-kagit-havlu-16li-p-1d95434', {
+      ldTexts: [],
+      priceText: '399,95 TL',
+      memberPriceText: '199,95 TL',
+      nameText: "Süper Maylo Kağıt Havlu 16'lı",
+    });
+    expect(snap).toMatchObject({ site: 'migros', price: 399.95, memberPrice: 199.95 });
+    expect(snap?.ref).toBeUndefined();
   });
 });

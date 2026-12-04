@@ -1,5 +1,5 @@
 // Yan panel: "Bu sayfa" (açık ürün), "Listem" (Karşılaştırma Sepeti) ve karşılaştırma tablosu.
-import { SITE_LABEL, detectProduct } from '@/lib/product';
+import { MEMBER_PRICE_LABEL, SITE_LABEL, detectProduct } from '@/lib/product';
 import type { ProductRef } from '@/lib/product';
 import {
   CONSENT_KEY,
@@ -85,7 +85,7 @@ function consentView() {
     el(
       'p',
       undefined,
-      'Bir Trendyol ya da Hepsiburada ürününü "Ekle" ile listene eklediğinde, o ürünün fiyatını sadece bu cihazda saklarız. ' +
+      'Trendyol, Hepsiburada, Amazon, n11 ya da Migros\'ta bir ürünü "Ekle" ile listene eklediğinde, o ürünün fiyatını sadece bu cihazda saklarız. ' +
         'Eklediğin ürünlerin sayfasını sonra tekrar açtığında yeni fiyatı da kaydederiz.',
     ),
     el('p', undefined, 'Eklemediğin sayfalara dokunmayız. Hiçbir veri bize ya da başka bir sunucuya gönderilmez. Eklentiyi kaldırınca kayıtlar silinir.'),
@@ -167,7 +167,7 @@ async function pageView(): Promise<HTMLElement> {
   const tab = await activeTab();
   const product = tab?.url ? detectProduct(tab.url) : null;
   if (!product) {
-    return message('Ürün sayfası bekleniyor', 'Bir Trendyol ya da Hepsiburada ürün sayfası aç.');
+    return message('Ürün sayfası bekleniyor', 'Trendyol, Hepsiburada, Amazon, n11 ya da Migros\'ta bir ürün sayfası aç.');
   }
   const history = await getHistory(product.site, product.id);
   const stats = history ? priceStats(history.points) : null;
@@ -187,6 +187,10 @@ async function pageView(): Promise<HTMLElement> {
   const box = el('section', 'card');
   box.append(el('p', 'site muted small', SITE_LABEL[history.site]), productLink(history));
   box.append(el('p', 'price', money(stats.current, history.currency)));
+  const memberLabel = MEMBER_PRICE_LABEL[history.site];
+  if (memberLabel && history.memberPrice !== undefined) {
+    box.append(el('p', 'meta member', `${memberLabel} ${money(history.memberPrice, history.currency)}`));
+  }
   const ratingText = ratingLine(history.rating, history.ratingCount, history.reviewCount);
   if (ratingText) box.append(el('p', 'meta', ratingText));
   const shipText = shippingLine(history.shipping, stats.current);

@@ -24,6 +24,8 @@ export interface ProductHistory {
   reviewCount?: number;
   /** Son okunan kargo bilgisi (varsa) */
   shipping?: ShippingInfo;
+  /** Son okunan üyelik fiyatı (ör. Migros "Money ile"). Yoksa alan silinir. */
+  memberPrice?: number;
   /** Listeye eklenme zamanı (ms) */
   addedAt?: number;
   points: PricePoint[];
@@ -81,6 +83,7 @@ export function addPoint(
     ...(snapshot.ratingCount !== undefined ? { ratingCount: snapshot.ratingCount } : {}),
     ...(snapshot.reviewCount !== undefined ? { reviewCount: snapshot.reviewCount } : {}),
     ...(snapshot.shipping !== undefined ? { shipping: snapshot.shipping } : {}),
+    memberPrice: snapshot.memberPrice,
     points,
   };
 }

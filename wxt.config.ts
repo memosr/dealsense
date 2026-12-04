@@ -10,7 +10,7 @@ export default defineConfig({
     // En az izin: kayıt için storage, grafik için sidePanel.
     permissions: ['storage', 'sidePanel'],
     // Yan panelin açık sekmenin adresini görebilmesi için gerekli. Sadece desteklenen siteler.
-    host_permissions: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*'],
+    host_permissions: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*', 'https://www.amazon.com.tr/*', 'https://www.n11.com/*', 'https://www.migros.com.tr/*'],
     action: {
       default_title: '__MSG_actionTitle__',
       // Simgeler scripts/make-icons.py ile üretilir.

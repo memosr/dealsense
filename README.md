@@ -1,6 +1,14 @@
 # Dealsense
 
-Trendyol ve Hepsiburada için fiyat geçmişi, "indirim gerçek mi?" kontrolü ve karşılaştırma sepeti sunan Chrome eklentisi.
+Trendyol, Hepsiburada, Amazon Türkiye, n11 ve Migros Sanal Market için fiyat geçmişi, "indirim gerçek mi?" kontrolü ve karşılaştırma sepeti sunan Chrome eklentisi.
+
+| Site | Fiyat | Önceki fiyat | Puan / sayı | Kargo |
+|---|---|---|---|---|
+| Trendyol | JSON-LD, yoksa fiyat kutusu | Var | Var (ürün grubu dahil) | Sayfadaki ifade |
+| Hepsiburada | JSON-LD | Var | Var | Sayfadaki ifade |
+| Amazon | Fiyat kutusu (JSON-LD yok) | "Önceki Fiyat" | Sayfadan | "ÜCRETSİZ teslimat" |
+| n11 | JSON-LD | Var | Var | Okunmaz (ana ürün için güvenilir ifade yok) |
+| Migros | Fiyat kutusu | Yok ("Money ile" fiyatı ayrı gösterilir) | Yok | Okunmaz (sepete bağlı) |
 
 - Sayfalar kendiliğinden taranmaz. Kullanıcı yan panelde "Ekle ve takip et" dediğinde ürün kaydedilir.
 - Listeye eklenen ürünlerin sayfası tekrar açıldığında fiyat güncellenir.

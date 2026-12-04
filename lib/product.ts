@@ -1,6 +1,6 @@
 // Ürün sayfasından fiyat okumak için saf (test edilebilir) fonksiyonlar.
 
-export type Site = 'trendyol' | 'hepsiburada';
+export type Site = 'trendyol' | 'hepsiburada' | 'amazon' | 'n11' | 'migros';
 
 export interface ProductRef {
   site: Site;
@@ -21,6 +21,8 @@ export interface ProductSnapshot extends ProductRef {
   reviewCount?: number;
   /** Sayfada görünen kargo bilgisi */
   shipping?: ShippingInfo;
+  /** Üyelik/sadakat kartı fiyatı (ör. Migros "Money ile"). Fiyat geçmişine girmez, ayrı gösterilir. */
+  memberPrice?: number;
   currency: string;
   url: string;
 }
@@ -46,19 +48,49 @@ export interface PageData {
   nameText?: string | null;
   /** Ana ürünün kargo/teslimat kutusundaki metin */
   shippingText?: string | null;
+  /** JSON-LD yoksa sayfadaki puan metni (ör. "5 yıldız üzerinden 4,7") */
+  ratingText?: string | null;
+  /** JSON-LD yoksa sayfadaki değerlendirme sayısı metni (ör. "(1.830)") */
+  ratingCountText?: string | null;
+  /** Sayfadaki üyelik fiyatı metni (ör. Migros "Money ile") */
+  memberPriceText?: string | null;
+  /** Sayfanın kendi belirttiği ürün kodu (ör. Amazon ASIN). Adresle uyuşmazsa sayfa güncel değildir. */
+  domId?: string | null;
 }
 
 export const SITE_LABEL: Record<Site, string> = {
   trendyol: 'Trendyol',
   hepsiburada: 'Hepsiburada',
+  amazon: 'Amazon',
+  n11: 'n11',
+  migros: 'Migros',
 };
+
+/** Üyelik fiyatının panelde nasıl adlandırılacağı. */
+export const MEMBER_PRICE_LABEL: Partial<Record<Site, string>> = {
+  migros: 'Money ile',
+};
+
+export interface SiteSelectors {
+  price: string[];
+  reference: string[];
+  name: string[];
+  /** Kargo için birden fazla kutunun metni birleştirilir. Boşsa kargo okunmaz. */
+  shipping: string[];
+  /** Puan: önce "title" özelliği, yoksa metin okunur. */
+  rating?: string[];
+  ratingCount?: string[];
+  memberPrice?: string[];
+  /** Ürün kodunu taşıyan <input> (değeri okunur). */
+  idInput?: string;
+}
 
 /**
  * Sayfadaki elemanların seçicileri. Sadece ana ürünün fiyat kutusunu hedefler;
  * önerilen ürün kutularındaki fiyatlar yanlışlıkla okunmasın diye genel seçici kullanılmaz.
  * Site tasarımı değişirse burayı güncelle.
  */
-export const SELECTORS: Record<Site, { price: string[]; reference: string[]; name: string[]; shipping: string[] }> = {
+export const SELECTORS: Record<Site, SiteSelectors> = {
   trendyol: {
     price: ['.price-wrapper .price-view .discounted', '.price-wrapper .discounted', '.campaign-price-wrapper .new-price'],
     reference: ['.price-wrapper .price-view .original', '.price-wrapper .original', '.campaign-price-content .old-price'],
@@ -72,12 +104,50 @@ export const SELECTORS: Record<Site, { price: string[]; reference: string[]; nam
     name: ['h1'],
     shipping: ['[data-test-id="campaigns"]', '[data-test-id="delivery-options"]', '[data-test-id="shipment-content"]'],
   },
+  amazon: {
+    // Amazon'da JSON-LD yok; her şey sayfa elemanlarından okunur.
+    price: [
+      '#corePriceDisplay_desktop_feature_div .priceToPay',
+      '#corePriceDisplay_desktop_feature_div .apex-pricetopay-value',
+      '#corePrice_feature_div .a-price .a-offscreen',
+      '#corePrice_desktop .a-price .a-offscreen',
+    ],
+    reference: [
+      '#corePriceDisplay_desktop_feature_div .basisPrice .a-offscreen',
+      '#corePriceDisplay_desktop_feature_div .apex-basisprice-value .a-offscreen',
+      '#corePriceDisplay_desktop_feature_div [data-a-strike="true"] .a-offscreen',
+    ],
+    name: ['#productTitle'],
+    shipping: ['#mir-layout-DELIVERY_BLOCK'],
+    rating: ['#acrPopover'],
+    ratingCount: ['#acrCustomerReviewText'],
+    idInput: '#ASIN',
+  },
+  n11: {
+    price: ['.product-summary .price-wrapper .newPrice', '.price-wrapper .newPrice'],
+    reference: ['.product-summary .price-wrapper .oldPrice', '.price-wrapper .oldPrice'],
+    name: ['.product-summary h1', 'h1.title', 'h1'],
+    // Sayfadaki "Ücretsiz Kargo" yazıları diğer satıcılara ait; ana ürün için güvenilir bir ifade yok.
+    shipping: [],
+  },
+  migros: {
+    price: ['.name-price-wrapper .single-price-amount', '.name-price-wrapper .price-content .price', '.name-price-wrapper .price'],
+    // Migros üstü çizili "önceki fiyat" göstermiyor; "Money ile" fiyatı ayrı tutulur.
+    reference: [],
+    name: ['.name-price-wrapper h1', 'h1'],
+    // Market teslimat ücreti sepet tutarına bağlı; ürün sayfasından okunmaz.
+    shipping: [],
+    memberPrice: ['.name-price-wrapper .sale-price'],
+  },
 };
 
 /**
  * Adresten site ve ürün kodunu çıkarır.
  * Trendyol:    .../urun-adi-p-746559802
  * Hepsiburada: .../urun-adi-p-HBCV0000DF0F59  ya da  .../urun-adi-pm-HB00000GW86F
+ * Amazon:      .../dp/B09T9P4MSL  ya da  .../gp/product/B09T9P4MSL
+ * n11:         /urun/urun-adi-49869745
+ * Migros:      /urun-adi-p-1d95434
  */
 export function detectProduct(url: string): ProductRef | null {
   try {
@@ -90,6 +160,18 @@ export function detectProduct(url: string): ProductRef | null {
     if (hostname === 'www.hepsiburada.com') {
       const id = pathname.match(/-pm?-([A-Z0-9]+)(?:\/|$)/)?.[1];
       return id ? { site: 'hepsiburada', id } : null;
+    }
+    if (hostname === 'www.amazon.com.tr') {
+      const id = pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/)?.[1];
+      return id ? { site: 'amazon', id } : null;
+    }
+    if (hostname === 'www.n11.com') {
+      const id = pathname.match(/^\/urun\/[^/]*-(\d+)\/?$/)?.[1];
+      return id ? { site: 'n11', id } : null;
+    }
+    if (hostname === 'www.migros.com.tr') {
+      const id = pathname.match(/-p-([0-9a-f]+)\/?$/)?.[1];
+      return id ? { site: 'migros', id } : null;
     }
     return null;
   } catch {
@@ -132,14 +214,26 @@ export function parsePrice(value: unknown): number | null {
  */
 export function parseShipping(text: string | null | undefined): ShippingInfo | null {
   if (!text) return null;
-  const t = text.replace(/\s+/g, ' ');
-  const threshold = t.match(/(\d[\d.,]*)\s*TL\s*(?:ve\s*)?(?:üzeri|üstü)\S*\s*(?:kargo\s*bedava|ücretsiz\s*kargo)/i);
+  // "ÜCRETSİZ" gibi büyük harfli Türkçe metinler için Türkçe küçük harfe çevir.
+  const t = text.replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
+  const free = '(?:kargo\\s*bedava|bedava\\s*kargo|ücretsiz\\s*(?:kargo|teslimat))';
+  const threshold = t.match(new RegExp(`(\\d[\\d.,]*)\\s*tl\\s*(?:ve\\s*)?(?:üzeri|üstü)[^|]{0,40}?${free}`));
   if (threshold) {
     const value = parsePrice(threshold[1]);
     if (value !== null) return { kind: 'threshold', threshold: value };
   }
-  if (/kargo\s*bedava|ücretsiz\s*kargo|bedava\s*kargo/i.test(t)) return { kind: 'free' };
+  if (new RegExp(free).test(t)) return { kind: 'free' };
   return null;
+}
+
+/** "5 yıldız üzerinden 4,7" ya da "4,3" gibi metinden puanı okur (0-5 arası). */
+export function parseRating(text: string | null | undefined): number | undefined {
+  const numbers = text?.match(/\d+(?:[.,]\d+)?/g);
+  const last = numbers?.[numbers.length - 1];
+  // "1.830" gibi binlik ayırıcılı sayılar puan değildir.
+  if (!last || /\.\d{3}$/.test(last)) return undefined;
+  const value = Number(last.replace(',', '.'));
+  return value > 0 && value <= 5 ? value : undefined;
 }
 
 /** Bu fiyatta kargo ücretsiz mi? Bilinmiyorsa null. */
@@ -246,6 +340,8 @@ function readRatings(...sources: Array<Record<string, any> | undefined>) {
 export function buildSnapshot(url: string, page: PageData): ProductSnapshot | null {
   const ref = detectProduct(url);
   if (!ref) return null;
+  // Sayfa kendi ürün kodunu söylüyorsa ve adresle uyuşmuyorsa sayfa henüz güncellenmemiştir.
+  if (page.domId && page.domId.trim() !== ref.id) return null;
 
   const nodes = collectLdNodes(parseJsonBlocks(page.ldTexts));
   const products = nodes.filter((n) => hasType(n, 'Product'));
@@ -289,8 +385,21 @@ export function buildSnapshot(url: string, page: PageData): ProductSnapshot | nu
   const referencePrice = parsePrice(page.referenceText ?? undefined);
   if (referencePrice !== null && referencePrice > snapshot.price) snapshot.ref = referencePrice;
 
+  // JSON-LD'de puan yoksa sayfadaki puanı kullan (ör. Amazon).
+  if (snapshot.rating === undefined) {
+    const rating = parseRating(page.ratingText);
+    if (rating !== undefined) {
+      snapshot.rating = rating;
+      const count = parsePrice(page.ratingCountText ?? undefined);
+      if (count !== null && Number.isInteger(count)) snapshot.ratingCount = count;
+    }
+  }
+
   const shipping = parseShipping(page.shippingText);
   if (shipping) snapshot.shipping = shipping;
+
+  const memberPrice = parsePrice(page.memberPriceText ?? undefined);
+  if (memberPrice !== null && memberPrice < snapshot.price) snapshot.memberPrice = memberPrice;
 
   return snapshot;
 }

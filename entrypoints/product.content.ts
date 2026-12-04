@@ -1,4 +1,4 @@
-// Trendyol ve Hepsiburada ürün sayfalarında çalışır.
+// Desteklenen sitelerin (Trendyol, Hepsiburada, Amazon, n11, Migros) ürün sayfalarında çalışır.
 // - Sayfaları kendiliğinden kaydetmez.
 // - Kullanıcı yan panelde "Ekle" dediğinde açık ürünü okur ve kaydeder.
 // - Sadece listeye eklenmiş ürünlerin sayfası açıldığında fiyatı günceller.
@@ -32,6 +32,16 @@ function allText(selectors: string[]): string | null {
   return parts.length ? parts.join(' | ') : null;
 }
 
+/** Puan gibi bilgileri önce "title" özelliğinden, yoksa metinden okur. */
+function firstTitleOrText(selectors: string[] | undefined): string | null {
+  for (const selector of selectors ?? []) {
+    const node = document.querySelector(selector);
+    const text = (node?.getAttribute('title') || node?.textContent || '').trim();
+    if (text) return text;
+  }
+  return null;
+}
+
 function readSnapshot(): ProductSnapshot | null {
   const product = detectProduct(location.href);
   if (!product) return null;
@@ -45,12 +55,16 @@ function readSnapshot(): ProductSnapshot | null {
     referenceText: firstText(s.reference),
     nameText: firstText(s.name),
     shippingText: allText(s.shipping),
+    ratingText: firstTitleOrText(s.rating),
+    ratingCountText: firstText(s.ratingCount ?? []),
+    memberPriceText: firstText(s.memberPrice ?? []),
+    domId: s.idInput ? document.querySelector<HTMLInputElement>(s.idInput)?.value ?? null : null,
   };
   return buildSnapshot(location.href, page);
 }
 
 export default defineContentScript({
-  matches: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*'],
+  matches: ['https://www.trendyol.com/*', 'https://www.hepsiburada.com/*', 'https://www.amazon.com.tr/*', 'https://www.n11.com/*', 'https://www.migros.com.tr/*'],
   runAt: 'document_idle',
   main(ctx) {
     /** Sadece listede olan ürünü günceller. */
