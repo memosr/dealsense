@@ -1,7 +1,10 @@
 # Dealsense
 
-Trendyol ürün sayfalarında fiyat geçmişini gösteren Chrome eklentisi.
-Veriler sadece kullanıcının cihazında (`chrome.storage.local`) saklanır, hiçbir sunucuya gönderilmez.
+Trendyol ve Hepsiburada için fiyat geçmişi, "indirim gerçek mi?" kontrolü ve karşılaştırma sepeti sunan Chrome eklentisi.
+
+- Sayfalar kendiliğinden taranmaz. Kullanıcı yan panelde "Ekle ve takip et" dediğinde ürün kaydedilir.
+- Listeye eklenen ürünlerin sayfası tekrar açıldığında fiyat güncellenir.
+- Veriler sadece kullanıcının cihazında (`chrome.storage.local`) saklanır, hiçbir sunucuya gönderilmez.
 
 ## Kurulum
 
@@ -26,8 +29,10 @@ npm run build    # .output/chrome-mv3 klasörüne derler
 
 ## Yapı
 
-- `entrypoints/trendyol.content.ts`: ürün sayfasındaki fiyatı okur ve kaydeder
-- `entrypoints/sidepanel/`: fiyat geçmişi grafiği
+- `entrypoints/product.content.ts`: "Ekle" isteğinde ve listedeki ürünlerde sayfadaki fiyatı okur
+- `entrypoints/sidepanel/`: Bu sayfa, Listem ve karşılaştırma tablosu
+- `lib/product.ts`: site seçicileri ve fiyat okuma (site tasarımı değişirse `SELECTORS` güncellenir)
+- `lib/discount.ts`: "indirim gerçek mi?" kuralı (son 10 gün)
 - `lib/`: fiyat okuma, kayıt ve grafik fonksiyonları
 - `tests/`: birim testleri
 

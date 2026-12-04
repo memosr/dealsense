@@ -1,0 +1,212 @@
+// Uçtan uca test: eklentiyi Chrome'a yükler ve gerçek sitelerle aynı yapıda örnek sayfalar verir.
+// Gerçek sitelere istek GİTMEZ: tüm trendyol.com ve hepsiburada.com istekleri yerel örnek sayfalarla yanıtlanır.
+// Örnek sayfalardaki HTML yapısı Aralık 2026'da canlı sitelerde gözlenen yapıdır.
+// Çalıştırma: npm run e2e
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const EXT = path.resolve('.output/chrome-mv3');
+const OUT = path.resolve('e2e/screenshots');
+fs.mkdirSync(OUT, { recursive: true });
+const DAY = 86400000;
+
+const U = {
+  tyCampaign: 'https://www.trendyol.com/ornek/anc-kulaklik-p-819066262',
+  tyDiscount: 'https://www.trendyol.com/ornek/airfryer-xl-p-757288453',
+  tyPlain: 'https://www.trendyol.com/ornek/macun-p-746559802',
+  tyVariant: 'https://www.trendyol.com/ornek/macun-buyuk-boy-p-746559900',
+  hbP: 'https://www.hepsiburada.com/ornek-kulakustu-kulaklik-p-HBCV0000DF0F59',
+  hbPm: 'https://www.hepsiburada.com/ornek-gece-kremi-pm-HB00000GW86F',
+  hbList: 'https://www.hepsiburada.com/ara',
+};
+
+const ld = (o) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', ...o })}</script>`;
+const offer = (price, extra = {}) => ({ '@type': 'Offer', price, priceCurrency: 'TRY', ...extra });
+// Önerilen ürün kutusu: kendi "eski fiyat"ı var, ana ürünün fiyatı sanılmamalı.
+const recs = `<section class="widget"><div class="price-price-wrapper"><div data-testid="current-price">599 TL</div><div data-testid="old-price" class="price-old-price">699 TL</div></div></section>`;
+const doc = (head, body) => `<!doctype html><html lang="tr"><head><meta charset="utf-8">${head}</head><body>${body}${recs}</body></html>`;
+
+const pages = {
+  // Trendyol kampanyalı ürün
+  [U.tyCampaign]: doc(ld({ name: 'Örnek ANC Kulaklık', sku: '819066262', aggregateRating: { ratingValue: 3.9 }, offers: offer('868.3') }),
+    `<h1 class="product-title">Örnek ANC Kulaklık</h1><div class="campaign-price-wrapper"><p class="new-price">868,30 TL</p><div class="campaign-price-content"><p class="old-price">914 TL</p></div></div>`),
+  // Trendyol normal indirimli ürün (Trendyol'un kendi "Son 30 günün en düşük fiyatı" kutusu)
+  [U.tyDiscount]: doc(ld({ name: 'Örnek Airfryer XL', sku: '757288453', aggregateRating: { ratingValue: 4.4 }, offers: offer('2018.7') }),
+    `<h1 class="product-title">Örnek Airfryer XL</h1><div class="price-wrapper"><button class="price lowest-price" aria-label="Fiyat geçmişi butonu"><div class="lowest-price-label"><span>Son 30 Günün En Düşük Fiyatı!</span></div><div class="price-view"><span class="original">4.999 TL</span><span class="discounted">2.018,70 TL</span></div></button></div>`),
+  // Trendyol indirimsiz ürün
+  [U.tyPlain]: doc(ld({ name: 'Örnek Macun', sku: '746559802', offers: offer('350.00') }),
+    `<h1 class="product-title">Örnek Macun</h1><div class="price-wrapper"><div class="price normal-price" data-testid="normal-price"><div class="price-container"><span class="discounted">350 TL</span><span class="unit">(1,46 TL / Ml)</span></div></div></div>`),
+  // Hepsiburada -p-
+  [U.hbP]: doc(ld({ name: 'Örnek Kulaküstü Kulaklık', sku: 'HBCV0000DF0F59', gtin: '1200130029837', offers: offer('2194.00', { url: U.hbP }) }),
+    `<h1>Örnek Kulaküstü Kulaklık</h1><div data-test-id="default-price"><span>2.194,00 TL</span></div><div data-test-id="prev-price"><span>3.999 TL</span></div>`),
+  // Hepsiburada -pm-: JSON-LD ürün kodu adresle farklı
+  [U.hbPm]: doc(ld({ name: 'Örnek Gece Kremi 30 gr', sku: 'HBV00000GW86G', offers: offer('440.00') }),
+    `<h1>Örnek Gece Kremi 30 gr</h1><div data-test-id="default-price"><span>440,00 TL</span></div><div data-test-id="prev-price"><span>520 TL</span></div>`),
+};
+
+const userDataDir = fs.mkdtempSync('/tmp/dealsense-profile-');
+const ctx = await chromium.launchPersistentContext(userDataDir, {
+  executablePath: process.env.CHROME_PATH || undefined,
+  headless: false,
+  args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`,
+    '--disable-features=DisableLoadExtensionCommandLineSwitch', '--no-sandbox'],
+});
+
+const requested = [];
+for (const host of ['https://www.trendyol.com/**', 'https://www.hepsiburada.com/**']) {
+  await ctx.route(host, (route) => {
+    const url = route.request().url().split('?')[0];
+    requested.push(url);
+    const body = pages[url] ?? '<!doctype html><title>Liste</title><p>Ürün sayfası değil</p>';
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+  });
+}
+
+let [sw] = ctx.serviceWorkers();
+if (!sw) sw = await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+const extId = sw.url().split('/')[2];
+const storage = () => sw.evaluate(() => chrome.storage.local.get(null));
+const productKeys = async () => Object.keys(await storage()).filter((k) => k.startsWith('product:')).sort();
+
+let failures = 0;
+const check = (name, ok, detail = '') => {
+  console.log(`${ok ? 'GEÇTİ' : 'KALDI'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+  if (!ok) failures++;
+};
+
+const panel = await ctx.newPage();
+await panel.setViewportSize({ width: 360, height: 760 });
+panel.on('dialog', (d) => d.accept());
+await panel.goto(`chrome-extension://${extId}/sidepanel.html`);
+const text = (sel) => panel.locator(sel).first().textContent({ timeout: 3000 }).catch(() => null);
+
+const activate = (url) => panel.evaluate(async (u) => {
+  const t = (await chrome.tabs.query({})).find((x) => x.url === u);
+  await chrome.tabs.update(t.id, { active: true });
+}, url);
+const open = async (url) => {
+  const tab = await ctx.newPage();
+  await tab.goto(url);
+  await tab.waitForTimeout(2600); // içerik betiği 2 sn bekleyip (listedeyse) günceller
+  await activate(url);
+  await panel.waitForTimeout(500);
+  return tab;
+};
+const clickAdd = async () => {
+  await panel.getByRole('button', { name: 'Ekle ve takip et' }).click();
+  await panel.waitForTimeout(800);
+};
+
+// 0) Onay ekranı
+await panel.getByRole('button', { name: 'Anladım, başlat' }).waitFor();
+await panel.screenshot({ path: `${OUT}/0-onay.png` });
+await panel.getByRole('button', { name: 'Anladım, başlat' }).click();
+
+// Test verisi: iki ürün daha önce listeye eklenmiş gibi (bu kayıtlar gerçek değildir).
+await sw.evaluate(({ DAY, U }) => {
+  const now = Date.now();
+  return chrome.storage.local.set({
+    'product:trendyol:819066262': { site: 'trendyol', id: '819066262', name: 'Örnek ANC Kulaklık', url: U.tyCampaign,
+      currency: 'TRY', addedAt: now - 12 * DAY,
+      points: [{ t: now - 12 * DAY, p: 829 }, { t: now - 8 * DAY, p: 799 }, { t: now - 4 * DAY, p: 914 }] },
+    'product:hepsiburada:HBCV0000DF0F59': { site: 'hepsiburada', id: 'HBCV0000DF0F59', name: 'Örnek Kulaküstü Kulaklık',
+      url: U.hbP, currency: 'TRY', addedAt: now - 14 * DAY,
+      points: [{ t: now - 14 * DAY, p: 3999 }, { t: now - 6 * DAY, p: 3999 }] },
+  });
+}, { DAY, U });
+
+// 1) Listede OLMAYAN ürün kendiliğinden kaydedilmemeli
+const tyDiscountTab = await open(U.tyDiscount);
+check('Listede olmayan ürün kendiliğinden kaydedilmedi', !(await productKeys()).includes('product:trendyol:757288453'));
+check('Panel "listende değil" diyor', (await text('h2')) === 'Bu ürün listende değil', await text('h2'));
+await panel.screenshot({ path: `${OUT}/1-listede-degil.png` });
+
+// 2) "Ekle" ile kaydedilir; Trendyol normal indirim yapısından üstü çizili fiyat okunur
+await clickAdd();
+let s = await storage();
+const tyDiscountLast = s['product:trendyol:757288453']?.points.at(-1);
+check('Ekle ile kaydedildi (Trendyol normal indirim)', tyDiscountLast?.p === 2018.7 && tyDiscountLast?.r === 4999, JSON.stringify(tyDiscountLast));
+check('Trendyol puanı okundu', s['product:trendyol:757288453']?.rating === 4.4);
+check('Panel: yetersiz veri', (await text('.verdict h3')) === 'Henüz yeterli veri yok', await text('.verdict h3'));
+
+// 3) Listedeki ürün sayfası açılınca kendiliğinden güncellenir: şüpheli indirim
+await open(U.tyCampaign);
+s = await storage();
+const tyCampLast = s['product:trendyol:819066262'].points.at(-1);
+check('Listedeki ürün kendiliğinden güncellendi', tyCampLast.p === 868.3 && tyCampLast.r === 914, JSON.stringify(tyCampLast));
+check('Panel: şüpheli indirim', (await text('.verdict h3')) === 'Şüpheli indirim', await text('.verdict h3'));
+await panel.screenshot({ path: `${OUT}/2-trendyol-supheli.png` });
+
+// 4) İndirimsiz ürün: önerilen ürün kutusundaki "eski fiyat" okunmamalı
+await open(U.tyPlain);
+await clickAdd();
+s = await storage();
+const plainLast = s['product:trendyol:746559802']?.points.at(-1);
+check('İndirimsiz üründe üstü çizili fiyat yok', plainLast?.p === 350 && plainLast?.r === undefined, JSON.stringify(plainLast));
+check('Panelde indirim kutusu yok', (await panel.locator('.verdict').count()) === 0);
+
+// 5) Sayfa yenilenmeden başka ürüne geçiş (renk/boy seçimi gibi): eski JSON-LD kalır, fiyat kutusundan okunur
+const plainTab = (await ctx.pages()).find((p) => p.url() === U.tyPlain);
+await plainTab.evaluate((u) => {
+  history.pushState({}, '', u);
+  document.querySelector('h1').textContent = 'Örnek Macun Büyük Boy';
+  document.querySelector('.price-wrapper .discounted').textContent = '599 TL';
+}, U.tyVariant);
+await panel.waitForTimeout(800);
+check('Panel yeni ürünü "listende değil" görüyor', (await text('h2')) === 'Bu ürün listende değil', await text('h2'));
+await clickAdd();
+s = await storage();
+const variant = s['product:trendyol:746559900'];
+check('Geçişten sonra doğru ürün ve fiyat kaydedildi', variant?.name === 'Örnek Macun Büyük Boy' && variant?.points.at(-1).p === 599,
+  JSON.stringify(variant && { name: variant.name, p: variant.points.at(-1).p }));
+check('Eski ürünün kaydı bozulmadı', s['product:trendyol:746559802'].points.at(-1).p === 350);
+
+// 6) Hepsiburada -p-: listede, kendiliğinden güncellenir, tutarlı
+await open(U.hbP);
+check('HB: kayıtlarla çelişmiyor', (await text('.verdict h3')) === 'Kayıtlarımızla çelişmiyor', await text('.verdict h3'));
+await panel.screenshot({ path: `${OUT}/3-hepsiburada-tutarli.png` });
+
+// 7) Hepsiburada -pm-: Ekle
+await open(U.hbPm);
+await clickAdd();
+s = await storage();
+const pmLast = s['product:hepsiburada:HB00000GW86F']?.points.at(-1);
+check('HB -pm- eklendi', pmLast?.p === 440 && pmLast?.r === 520, JSON.stringify(pmLast));
+
+// 8) Listem ve karşılaştırma
+await panel.getByRole('button', { name: /^Listem/ }).click();
+await panel.waitForTimeout(400);
+const listCount = await panel.locator('.item').count();
+check('Listemde 6 ürün var', listCount === 6, String(listCount));
+check('Sekmede sayı doğru', (await text('.tab.active'))?.includes('(6)'), await text('.tab.active'));
+await panel.screenshot({ path: `${OUT}/4-listem.png` });
+await panel.getByRole('checkbox', { name: 'Örnek ANC Kulaklık karşılaştırmaya ekle' }).check();
+await panel.getByRole('checkbox', { name: 'Örnek Airfryer XL karşılaştırmaya ekle' }).check();
+await panel.getByRole('checkbox', { name: 'Örnek Macun karşılaştırmaya ekle' }).check();
+check('3 seçince 4. seçilemiyor', await panel.getByRole('checkbox', { name: 'Örnek Gece Kremi 30 gr karşılaştırmaya ekle' }).isDisabled());
+await panel.getByRole('button', { name: 'Karşılaştır (3)' }).click();
+await panel.waitForTimeout(400);
+const bestCells = await panel.locator('td.best').allTextContents();
+check('En ucuz ve en yüksek puan işaretli', bestCells.includes('₺350,00') && bestCells.includes('4.4'), bestCells.join(' | '));
+await panel.screenshot({ path: `${OUT}/5-karsilastirma.png` });
+
+// 9) Listeden çıkarma
+await activate(U.tyDiscount);
+await panel.getByRole('button', { name: 'Bu sayfa' }).click();
+await panel.getByRole('button', { name: 'Listeden çıkar' }).click();
+await panel.waitForTimeout(500);
+check('Listeden çıkarılan ürünün kaydı silindi', !(await productKeys()).includes('product:trendyol:757288453'));
+
+// 10) Ürün olmayan sayfa
+await open(U.hbList);
+check('Liste sayfasında ürün beklenir', (await text('h2')) === 'Ürün sayfası bekleniyor', await text('h2'));
+
+// 11) Eklenti siteye kendi isteğini göndermedi mi?
+const opened = new Set(Object.values(U));
+const extra = requested.filter((u) => !opened.has(u));
+check('Siteye ek istek yok', extra.length === 0, extra.join(', '));
+
+await ctx.close();
+console.log(failures ? `\n${failures} kontrol KALDI` : '\nTüm kontroller geçti');
+process.exit(failures ? 1 : 0);
