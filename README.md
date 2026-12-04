@@ -1,4 +1,4 @@
-# Fiyat Asistanı
+# Dealsense
 
 Trendyol ürün sayfalarında fiyat geçmişini gösteren Chrome eklentisi.
 Veriler sadece kullanıcının cihazında (`chrome.storage.local`) saklanır, hiçbir sunucuya gönderilmez.

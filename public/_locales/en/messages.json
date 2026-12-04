@@ -1,0 +1,12 @@
+{
+  "extName": {
+    "message": "Dealsense",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Shows the price history of products you view and checks whether a discount is real. Data stays on your device."
+  },
+  "actionTitle": {
+    "message": "Open price history"
+  }
+}

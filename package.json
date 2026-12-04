@@ -1,6 +1,6 @@
 {
-  "name": "fiyat-asistani",
-  "description": "Trendyol ürün sayfalarında fiyat geçmişini gösteren tarayıcı eklentisi",
+  "name": "dealsense",
+  "description": "Dealsense: fiyat geçmişi ve gerçek indirim kontrolü yapan tarayıcı eklentisi",
   "private": true,
   "version": "0.1.0",
   "type": "module",

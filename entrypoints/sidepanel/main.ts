@@ -27,7 +27,7 @@ async function activeTabUrl(): Promise<string | undefined> {
 function renderConsent() {
   const box = el('section', 'card');
   box.append(
-    el('h1', undefined, 'Fiyat Asistanı'),
+    el('h1', undefined, 'Dealsense'),
     el(
       'p',
       undefined,

@@ -1,0 +1,12 @@
+{
+  "extName": {
+    "message": "Dealsense",
+    "description": "Eklentinin adı"
+  },
+  "extDescription": {
+    "message": "Baktığın ürünlerin fiyat geçmişini gösterir ve indirimin gerçek olup olmadığını kontrol eder. Veriler sadece senin cihazında saklanır."
+  },
+  "actionTitle": {
+    "message": "Fiyat geçmişini aç"
+  }
+}
