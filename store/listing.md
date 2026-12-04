@@ -115,7 +115,17 @@ Diğer tüm kategoriler işaretsiz bırakılır.
 
 ### Privacy policy URL
 
-Herkese açık bir adres gerekir. Bkz. `store/privacy/`.
+```
+https://memosr.github.io/dealsense/privacy/
+```
+
+Kaynak: `docs/privacy/index.html` (GitHub Pages, main dalı, /docs klasörü)
+
+### Destek e-postası
+
+```
+mehmet.sr35@gmail.com
+```
 
 ## Kontrol listesi
 
@@ -124,5 +134,5 @@ Herkese açık bir adres gerekir. Bkz. `store/privacy/`.
 - [ ] 128x128 mağaza simgesi
 - [ ] En az 1 ekran görüntüsü (1280x800)
 - [ ] Küçük tanıtım görseli (440x280)
-- [ ] Gizlilik politikası URL'si
-- [ ] Destek e-postası
+- [x] Gizlilik politikası URL'si (repo açılıp Pages açılınca çalışır)
+- [x] Destek e-postası
