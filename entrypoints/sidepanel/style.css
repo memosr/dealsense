@@ -40,6 +40,23 @@ main {
 .price {
   font-size: 24px;
   font-weight: 700;
+  margin-bottom: 4px !important;
+}
+
+.meta {
+  margin: 0 0 4px !important;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.meta.ship-free {
+  color: #1a7f37;
+  font-weight: 600;
+}
+
+.meta + .verdict,
+.meta + .stats {
+  margin-top: 10px;
 }
 
 .stats {
@@ -287,7 +304,7 @@ table.compare {
 }
 
 table.compare col.label-col {
-  width: 78px;
+  width: 84px;
 }
 
 table.compare th,
@@ -303,6 +320,8 @@ table.compare td {
 }
 
 table.compare tbody th {
+  overflow-wrap: anywhere;
+  hyphens: manual;
   color: var(--muted);
   font-weight: 500;
   font-size: 11px;
@@ -320,4 +339,9 @@ td.best {
   background: #effaf3;
   color: #1a7f37;
   font-weight: 600;
+}
+
+.badge-ship {
+  background: #effaf3;
+  color: #1a7f37;
 }

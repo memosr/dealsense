@@ -3,6 +3,7 @@ import type { ProductHistory } from './history';
 import { priceStats } from './chart';
 import { evaluateDiscount } from './discount';
 import type { DiscountStatus } from './discount';
+import { isShippingFree } from './product';
 
 export const MAX_COMPARE = 3;
 
@@ -14,6 +15,10 @@ export interface CompareColumn {
   highestSeen: number | null;
   status: DiscountStatus;
   rating: number | null;
+  ratingCount: number | null;
+  reviewCount: number | null;
+  /** Bu fiyatta kargo ücretsiz mi? Bilinmiyorsa null. */
+  shippingFree: boolean | null;
   lastSeen: number | null;
 }
 
@@ -23,6 +28,10 @@ export interface Comparison {
   cheapest: string[];
   /** En yüksek puanlı sütunların anahtarları */
   bestRated: string[];
+  /** En çok değerlendirilen sütunların anahtarları */
+  mostRated: string[];
+  /** Kargosu ücretsiz olan sütunlar (sadece herkes aynı değilse işaretlenir) */
+  freeShipping: string[];
 }
 
 export const STATUS_LABEL: Record<DiscountStatus, string> = {
@@ -53,13 +62,19 @@ export function buildComparison(items: Array<{ key: string; history: ProductHist
       highestSeen: stats?.max ?? null,
       status: evaluateDiscount(history.points).status,
       rating: history.rating ?? null,
+      ratingCount: history.ratingCount ?? null,
+      reviewCount: history.reviewCount ?? null,
+      shippingFree: stats ? isShippingFree(history.shipping, stats.current) : null,
       lastSeen: last,
     };
   });
 
+  const free = columns.filter((c) => c.shippingFree === true).map((c) => c.key);
   return {
     columns,
     cheapest: keysOfExtreme(columns, (c) => c.current, 'min'),
     bestRated: keysOfExtreme(columns, (c) => c.rating, 'max'),
+    mostRated: keysOfExtreme(columns, (c) => c.ratingCount, 'max'),
+    freeShipping: free.length > 0 && free.length < columns.length ? free : [],
   };
 }

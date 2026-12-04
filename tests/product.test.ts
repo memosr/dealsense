@@ -117,3 +117,57 @@ describe('snapshotFromLdJson', () => {
     expect(snapshotFromLdJson(HB_P_URL, [ld('HBCV0000DF0F59', '2194.00')], null)?.ref).toBeUndefined();
   });
 });
+
+describe('puan, değerlendirme ve ürün grubu', () => {
+  it('ürünün kendi puanını ve sayılarını okur', () => {
+    const snap = buildSnapshot(TY_URL, {
+      ldTexts: [ld('746559802', '350.00', { aggregateRating: { ratingValue: 4.5, ratingCount: 89, reviewCount: 48 } })],
+    });
+    expect(snap).toMatchObject({ rating: 4.5, ratingCount: 89, reviewCount: 48 });
+  });
+
+  // Canlı sayfada görülen yapı: ürün kodu = grup kodu, varyantlar başka kodlarla.
+  const group = (groupId: string) =>
+    JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ProductGroup',
+      productGroupID: groupId,
+      sku: groupId,
+      name: 'Örnek Kablo Koruyucu',
+      aggregateRating: { ratingValue: 4.6, ratingCount: 2607, reviewCount: 1016 },
+      hasVariant: [
+        { '@type': 'Product', sku: '1158949280', offers: { price: '151.9', priceCurrency: 'TRY' } },
+        { '@type': 'Product', sku: '757653233', offers: { price: '130.88', priceCurrency: 'TRY' } },
+      ],
+    });
+  const GROUP_URL = 'https://www.trendyol.com/ornek/kablo-koruyucu-p-1078166090';
+
+  it('ürün grubundaki puanı alır, fiyatı fiyat kutusundan okur', () => {
+    const snap = buildSnapshot(GROUP_URL, {
+      ldTexts: [group('1078166090')],
+      priceText: '132,10 TL',
+      referenceText: '139,05 TL',
+      nameText: 'Örnek Kablo Koruyucu Pembe',
+      shippingText: '350 TL ve Üzeri Kargo Bedava | Teslimat Adresi',
+    });
+    expect(snap).toMatchObject({
+      id: '1078166090',
+      name: 'Örnek Kablo Koruyucu Pembe',
+      price: 132.1,
+      ref: 139.05,
+      rating: 4.6,
+      ratingCount: 2607,
+      reviewCount: 1016,
+      shipping: { kind: 'threshold', threshold: 350 },
+    });
+  });
+  it('varyant sayfasında gruptaki kendi varyantının fiyatını kullanır', () => {
+    const snap = buildSnapshot('https://www.trendyol.com/ornek/kablo-koruyucu-p-757653233', { ldTexts: [group('1078166090')] });
+    expect(snap).toMatchObject({ price: 130.88, rating: 4.6 });
+  });
+  it('başka ürünün grubundan puan almaz (sayfa yenilenmeden geçiş)', () => {
+    const snap = buildSnapshot(TY_URL, { ldTexts: [group('1078166090')], priceText: '599 TL', nameText: 'Yeni Ürün' });
+    expect(snap?.price).toBe(599);
+    expect(snap?.rating).toBeUndefined();
+  });
+});

@@ -20,6 +20,18 @@ function firstText(selectors: string[]): string | null {
   return null;
 }
 
+/** Birden fazla kutunun metnini birleştirir (kargo bilgisi farklı kutulara dağılmış olabiliyor). */
+function allText(selectors: string[]): string | null {
+  const parts: string[] = [];
+  for (const selector of selectors) {
+    for (const node of Array.from(document.querySelectorAll(selector)).slice(0, 3)) {
+      const text = node.textContent?.replace(/\s+/g, ' ').trim();
+      if (text) parts.push(text.slice(0, 300));
+    }
+  }
+  return parts.length ? parts.join(' | ') : null;
+}
+
 function readSnapshot(): ProductSnapshot | null {
   const product = detectProduct(location.href);
   if (!product) return null;
@@ -32,6 +44,7 @@ function readSnapshot(): ProductSnapshot | null {
     priceText: firstText(s.price),
     referenceText: firstText(s.reference),
     nameText: firstText(s.name),
+    shippingText: allText(s.shipping),
   };
   return buildSnapshot(location.href, page);
 }

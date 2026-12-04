@@ -15,9 +15,25 @@ export interface ProductSnapshot extends ProductRef {
   ref?: number;
   /** Ürün puanı (varsa) */
   rating?: number;
+  /** Değerlendirme (puan veren) sayısı */
+  ratingCount?: number;
+  /** Yazılı yorum sayısı */
+  reviewCount?: number;
+  /** Sayfada görünen kargo bilgisi */
+  shipping?: ShippingInfo;
   currency: string;
   url: string;
 }
+
+/**
+ * Kargo bilgisi sadece sayfada görünen ifadeden okunur.
+ * Not: JSON-LD'deki kargo ücreti, ürün ücretsiz kargolu olsa bile ücret gösterebildiği için kullanılmaz.
+ */
+export type ShippingInfo =
+  /** "Ücretsiz Kargo" / "Kargo Bedava" */
+  | { kind: 'free' }
+  /** "350 TL ve üzeri kargo bedava" */
+  | { kind: 'threshold'; threshold: number };
 
 /** Sayfadan okunan ham metinler. İçerik betiği doldurur, bu dosyadaki fonksiyonlar yorumlar. */
 export interface PageData {
@@ -28,6 +44,8 @@ export interface PageData {
   referenceText?: string | null;
   /** Sayfa başlığındaki ürün adı */
   nameText?: string | null;
+  /** Ana ürünün kargo/teslimat kutusundaki metin */
+  shippingText?: string | null;
 }
 
 export const SITE_LABEL: Record<Site, string> = {
@@ -40,16 +58,19 @@ export const SITE_LABEL: Record<Site, string> = {
  * önerilen ürün kutularındaki fiyatlar yanlışlıkla okunmasın diye genel seçici kullanılmaz.
  * Site tasarımı değişirse burayı güncelle.
  */
-export const SELECTORS: Record<Site, { price: string[]; reference: string[]; name: string[] }> = {
+export const SELECTORS: Record<Site, { price: string[]; reference: string[]; name: string[]; shipping: string[] }> = {
   trendyol: {
     price: ['.price-wrapper .price-view .discounted', '.price-wrapper .discounted', '.campaign-price-wrapper .new-price'],
     reference: ['.price-wrapper .price-view .original', '.price-wrapper .original', '.campaign-price-content .old-price'],
     name: ['h1.product-title', 'h1'],
+    // Kargo için birden fazla kutunun metni birleştirilir.
+    shipping: ['[data-testid="delivery-info-free-shipping-badge"]', '[data-testid="delivery-info-card"]'],
   },
   hepsiburada: {
     price: ['[data-test-id="default-price"]'],
     reference: ['[data-test-id="prev-price"]'],
     name: ['h1'],
+    shipping: ['[data-test-id="campaigns"]', '[data-test-id="delivery-options"]', '[data-test-id="shipment-content"]'],
   },
 };
 
@@ -103,8 +124,39 @@ export function parsePrice(value: unknown): number | null {
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
-/** JSON-LD bloklarının içinden ilk "Product" nesnesini bulur. */
-export function findLdProduct(blocks: unknown[]): Record<string, any> | null {
+/**
+ * Sayfadaki kargo metnini yorumlar.
+ * "350 TL ve Üzeri Kargo Bedava", "300 TL üzeri kargo bedava" -> eşik
+ * "Ücretsiz Kargo", "Kargo Bedava" -> ücretsiz
+ * Başka bir şey -> bilinmiyor (null)
+ */
+export function parseShipping(text: string | null | undefined): ShippingInfo | null {
+  if (!text) return null;
+  const t = text.replace(/\s+/g, ' ');
+  const threshold = t.match(/(\d[\d.,]*)\s*TL\s*(?:ve\s*)?(?:üzeri|üstü)\S*\s*(?:kargo\s*bedava|ücretsiz\s*kargo)/i);
+  if (threshold) {
+    const value = parsePrice(threshold[1]);
+    if (value !== null) return { kind: 'threshold', threshold: value };
+  }
+  if (/kargo\s*bedava|ücretsiz\s*kargo|bedava\s*kargo/i.test(t)) return { kind: 'free' };
+  return null;
+}
+
+/** Bu fiyatta kargo ücretsiz mi? Bilinmiyorsa null. */
+export function isShippingFree(shipping: ShippingInfo | undefined, price: number): boolean | null {
+  if (!shipping) return null;
+  if (shipping.kind === 'free') return true;
+  return price >= shipping.threshold;
+}
+
+function hasType(obj: Record<string, any>, type: string): boolean {
+  const t = obj['@type'];
+  return t === type || (Array.isArray(t) && t.includes(type));
+}
+
+/** Tüm JSON-LD nesnelerini düz bir listeye açar (@graph ve hasVariant dahil). */
+export function collectLdNodes(blocks: unknown[]): Record<string, any>[] {
+  const out: Record<string, any>[] = [];
   const queue: unknown[] = [...blocks];
   while (queue.length) {
     const item = queue.shift();
@@ -112,12 +164,12 @@ export function findLdProduct(blocks: unknown[]): Record<string, any> | null {
       queue.push(...item);
     } else if (item && typeof item === 'object') {
       const obj = item as Record<string, any>;
-      const type = obj['@type'];
-      if (type === 'Product' || (Array.isArray(type) && type.includes('Product'))) return obj;
+      out.push(obj);
       if (Array.isArray(obj['@graph'])) queue.push(...obj['@graph']);
+      if (Array.isArray(obj.hasVariant)) queue.push(...obj.hasVariant);
     }
   }
-  return null;
+  return out;
 }
 
 function firstOffer(product: Record<string, any>): Record<string, any> | undefined {
@@ -155,57 +207,90 @@ function ldBelongsTo(product: Record<string, any>, ref: ProductRef): boolean {
   return typeof ldUrl === 'string' && detectProduct(ldUrl)?.id === ref.id;
 }
 
+/** Varyantlı ürün grubu bu ürünü içeriyor mu? (Eski ürünün grubu kullanılmasın diye.) */
+function groupBelongsTo(group: Record<string, any>, ref: ProductRef): boolean {
+  if (String(group.productGroupID ?? '') === ref.id || String(group.sku ?? '') === ref.id) return true;
+  const variants: unknown[] = Array.isArray(group.hasVariant) ? group.hasVariant : [];
+  return variants.some((v) => v && typeof v === 'object' && ldBelongsTo(v as Record<string, any>, ref));
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Puan, değerlendirme ve yorum sayısı. Önce ürünün kendisi, yoksa ürün grubu. */
+function readRatings(...sources: Array<Record<string, any> | undefined>) {
+  for (const src of sources) {
+    const r = src?.aggregateRating;
+    if (!r) continue;
+    const rating = positiveNumber(r.ratingValue);
+    if (rating === undefined) continue;
+    const ratingCount = positiveNumber(r.ratingCount);
+    const reviewCount = positiveNumber(r.reviewCount);
+    return {
+      rating,
+      ...(ratingCount !== undefined ? { ratingCount } : {}),
+      ...(reviewCount !== undefined ? { reviewCount } : {}),
+    };
+  }
+  return {};
+}
+
 /**
  * Sayfadan ürün özeti üretir.
- * 1) JSON-LD bu ürüne aitse onu kullanır (en sağlam kaynak).
- * 2) Değilse ana fiyat kutusundaki metinden okur.
+ * 1) JSON-LD'de bu ürüne ait bir "Product" varsa onu kullanır (en sağlam kaynak).
+ * 2) Yoksa ana fiyat kutusundaki metinden okur. Puanı, sadece bu ürünü içeren ürün grubundan alır.
  * 3) Hepsiburada "-pm-" adreslerinde ürün kodu adresle farklı olabildiği için, başka kaynak yoksa JSON-LD'ye güvenir.
  */
 export function buildSnapshot(url: string, page: PageData): ProductSnapshot | null {
   const ref = detectProduct(url);
   if (!ref) return null;
 
-  const product = findLdProduct(parseJsonBlocks(page.ldTexts));
+  const nodes = collectLdNodes(parseJsonBlocks(page.ldTexts));
+  const products = nodes.filter((n) => hasType(n, 'Product'));
+  const group = nodes.find((n) => hasType(n, 'ProductGroup') && groupBelongsTo(n, ref));
+  const own = products.find((p) => ldBelongsTo(p, ref));
   const domPrice = parsePrice(page.priceText ?? undefined);
+  const domName = (page.nameText ?? '').trim();
   const cleanUrl = url.split(/[?#]/)[0] ?? url;
-
-  let snapshot: ProductSnapshot | null = null;
 
   const fromLd = (p: Record<string, any>): ProductSnapshot | null => {
     const offer = readOffer(p);
     if (!offer) return null;
-    const result: ProductSnapshot = {
+    return {
       ...ref,
-      name: String(p.name ?? page.nameText ?? '').trim(),
+      name: String(p.name ?? group?.name ?? domName).trim(),
       price: offer.price,
       currency: offer.currency,
       url: cleanUrl,
+      ...readRatings(p, group),
     };
-    const rating = Number(p.aggregateRating?.ratingValue);
-    if (Number.isFinite(rating) && rating > 0) result.rating = rating;
-    return result;
   };
 
-  if (product && ldBelongsTo(product, ref)) {
-    snapshot = fromLd(product);
-  }
+  let snapshot: ProductSnapshot | null = own ? fromLd(own) : null;
+
   if (!snapshot && domPrice !== null) {
     snapshot = {
       ...ref,
-      name: (page.nameText ?? '').trim(),
+      name: domName || String(group?.name ?? '').trim(),
       price: domPrice,
       currency: 'TRY',
       url: cleanUrl,
+      ...readRatings(group),
     };
   }
-  if (!snapshot && product && ref.site === 'hepsiburada' && /-pm-/.test(url)) {
-    snapshot = fromLd(product);
+  if (!snapshot && products[0] && ref.site === 'hepsiburada' && /-pm-/.test(url)) {
+    snapshot = fromLd(products[0]);
   }
   if (!snapshot) return null;
 
   // Üstü çizili fiyat sadece güncel fiyattan yüksekse anlamlıdır.
   const referencePrice = parsePrice(page.referenceText ?? undefined);
   if (referencePrice !== null && referencePrice > snapshot.price) snapshot.ref = referencePrice;
+
+  const shipping = parseShipping(page.shippingText);
+  if (shipping) snapshot.shipping = shipping;
 
   return snapshot;
 }

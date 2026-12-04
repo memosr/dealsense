@@ -1,5 +1,5 @@
 // Fiyat geçmişi: veri modeli ve cihazdaki kayıt işlemleri.
-import type { ProductSnapshot, Site } from './product';
+import type { ProductSnapshot, ShippingInfo, Site } from './product';
 
 export interface PricePoint {
   /** Kayıt zamanı (ms) */
@@ -18,6 +18,12 @@ export interface ProductHistory {
   currency: string;
   /** Son okunan ürün puanı (varsa) */
   rating?: number;
+  /** Son okunan değerlendirme sayısı (varsa) */
+  ratingCount?: number;
+  /** Son okunan yorum sayısı (varsa) */
+  reviewCount?: number;
+  /** Son okunan kargo bilgisi (varsa) */
+  shipping?: ShippingInfo;
   /** Listeye eklenme zamanı (ms) */
   addedAt?: number;
   points: PricePoint[];
@@ -70,7 +76,11 @@ export function addPoint(
     name: snapshot.name || base.name,
     url: snapshot.url,
     currency: snapshot.currency,
+    // Puan, sayılar ve kargo her okumada güncellenir; okunamadıysa eski değer korunur.
     ...(snapshot.rating !== undefined ? { rating: snapshot.rating } : {}),
+    ...(snapshot.ratingCount !== undefined ? { ratingCount: snapshot.ratingCount } : {}),
+    ...(snapshot.reviewCount !== undefined ? { reviewCount: snapshot.reviewCount } : {}),
+    ...(snapshot.shipping !== undefined ? { shipping: snapshot.shipping } : {}),
     points,
   };
 }

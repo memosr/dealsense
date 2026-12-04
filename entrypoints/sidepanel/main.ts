@@ -16,6 +16,7 @@ import { priceChartSvg, priceStats } from '@/lib/chart';
 import { LOOKBACK_DAYS, evaluateDiscount } from '@/lib/discount';
 import { MAX_COMPARE, STATUS_LABEL, buildComparison } from '@/lib/compare';
 import { ADD_MESSAGE } from '@/lib/messages';
+import { formatCount, formatRating, ratingLine, shippingLine, shippingShort } from '@/lib/labels';
 import type { AddResponse } from '@/lib/messages';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -186,6 +187,10 @@ async function pageView(): Promise<HTMLElement> {
   const box = el('section', 'card');
   box.append(el('p', 'site muted small', SITE_LABEL[history.site]), productLink(history));
   box.append(el('p', 'price', money(stats.current, history.currency)));
+  const ratingText = ratingLine(history.rating, history.ratingCount, history.reviewCount);
+  if (ratingText) box.append(el('p', 'meta', ratingText));
+  const shipText = shippingLine(history.shipping, stats.current);
+  if (shipText) box.append(el('p', `meta ${shipText.startsWith('Kargo ücretsiz') ? 'ship-free' : ''}`, shipText));
 
   const verdict = discountBox(history);
   if (verdict) box.append(verdict);
@@ -250,6 +255,10 @@ async function listView(): Promise<HTMLElement> {
     const info = el('div', 'item-info');
     info.append(productLink(history, 'item-name'));
     const meta = el('p', 'muted small', SITE_LABEL[history.site]);
+    if (history.rating !== undefined) meta.append(` · ★ ${formatRating(history.rating)}`);
+    if (stats && shippingShort(history.shipping, stats.current) === 'Ücretsiz') {
+      meta.append(' · ', el('span', 'badge badge-ship', 'Kargo ücretsiz'));
+    }
     if (status === 'suspicious' || status === 'consistent') {
       meta.append(' · ', el('span', `badge badge-${status}`, STATUS_LABEL[status]));
     }
@@ -276,7 +285,7 @@ async function compareView(): Promise<HTMLElement> {
     return listView();
   }
 
-  const { columns, cheapest, bestRated } = buildComparison(items);
+  const { columns, cheapest, bestRated, mostRated, freeShipping } = buildComparison(items);
   const box = el('section', 'card');
   box.append(button('‹ Listeye dön', 'link', () => {
     view = 'list';
@@ -309,7 +318,10 @@ async function compareView(): Promise<HTMLElement> {
   row('En düşük (gördüğümüz)', (c) => (c.lowestSeen !== null ? money(c.lowestSeen, c.history.currency) : '-'));
   row('En yüksek (gördüğümüz)', (c) => (c.highestSeen !== null ? money(c.highestSeen, c.history.currency) : '-'));
   row('İndirim durumu', (c) => STATUS_LABEL[c.status]);
-  row('Puan', (c) => (c.rating !== null ? c.rating.toFixed(1) : '-'), bestRated);
+  row('Kargo', (c) => shippingShort(c.history.shipping, c.current), freeShipping);
+  row('Puan', (c) => (c.rating !== null ? formatRating(c.rating) : '-'), bestRated);
+  row('Değerlen\u00addirme', (c) => formatCount(c.ratingCount), mostRated);
+  row('Yorum', (c) => formatCount(c.reviewCount));
   row('Kayıt sayısı', (c) => String(c.history.points.length));
   row('Son görülme', (c) => (c.lastSeen !== null ? fmtDate.format(c.lastSeen) : '-'));
   table.append(body);
