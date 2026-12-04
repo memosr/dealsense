@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSnapshot, detectProduct, parsePrice } from '@/lib/product';
+import { MAX_NAME_LENGTH, buildSnapshot, detectProduct, parseLdPrice, parsePrice, parseRating, sanitizeCurrency } from '@/lib/product';
 
 const snapshotFromLdJson = (url: string, ldTexts: string[], referenceText?: string | null) =>
   buildSnapshot(url, { ldTexts, referenceText });
@@ -14,8 +14,8 @@ const ld = (sku: string, price: unknown, extra: Record<string, unknown> = {}) =>
     '@type': 'Product',
     name: 'Örnek Ürün',
     sku,
-    ...extra,
     offers: { '@type': 'Offer', price, priceCurrency: 'TRY' },
+    ...extra,
   });
 
 describe('detectProduct', () => {
@@ -111,11 +111,12 @@ describe('snapshotFromLdJson', () => {
   it('ne JSON-LD ne fiyat kutusu varsa null döner', () => {
     expect(buildSnapshot(TY_URL, { ldTexts: [], priceText: null })).toBeNull();
   });
-  it('Hepsiburada -pm- adresinde farklı ürün kodunu kabul eder', () => {
-    const snap = snapshotFromLdJson(HB_PM_URL, [ld('HBV00000GW86G', '440.00')]);
-    expect(snap?.site).toBe('hepsiburada');
-    expect(snap?.id).toBe('HB00000GW86F');
-    expect(snap?.price).toBe(440);
+  it('Hepsiburada -pm-: ürün kodu farklı, verideki adres eşleşiyorsa kabul eder (canlıda böyle)', () => {
+    const page = (offers: Record<string, unknown>) => [ld('HBV00000GW86G', '440.00', { offers: { price: '440.00', priceCurrency: 'TRY', ...offers } })];
+    expect(snapshotFromLdJson(HB_PM_URL, page({ url: HB_PM_URL }))?.price).toBe(440);
+    // Adres yoksa ve fiyat kutusu da yoksa güvenemeyiz (eski ürünün verisi olabilir)
+    expect(snapshotFromLdJson(HB_PM_URL, page({}))).toBeNull();
+    expect(buildSnapshot(HB_PM_URL, { ldTexts: page({}), priceText: '440,00 TL' })?.price).toBe(440);
   });
   it('@graph içindeki ürünü de bulur', () => {
     const graph = JSON.stringify({ '@graph': [{ '@type': 'WebPage' }, JSON.parse(ld('746559802', 99))] });
@@ -235,5 +236,64 @@ describe('Amazon, n11 ve Migros sayfaları', () => {
     });
     expect(snap).toMatchObject({ site: 'migros', price: 399.95, memberPrice: 199.95 });
     expect(snap?.ref).toBeUndefined();
+  });
+});
+
+// Claude Code incelemesindeki bulgular (K1, Ö4, Ö5, küçük 3 ve 4)
+describe('inceleme bulguları', () => {
+  it('K1: geçersiz para birimi TRY olur', () => {
+    expect(sanitizeCurrency('TL')).toBe('TRY');
+    expect(sanitizeCurrency('₺')).toBe('TRY');
+    expect(sanitizeCurrency('')).toBe('TRY');
+    expect(sanitizeCurrency(undefined)).toBe('TRY');
+    expect(sanitizeCurrency('usd')).toBe('USD');
+    const snap = buildSnapshot(TY_URL, {
+      ldTexts: [JSON.stringify({ '@type': 'Product', sku: '746559802', offers: { price: '10', priceCurrency: 'TL' } })],
+    });
+    expect(snap?.currency).toBe('TRY');
+  });
+  it('Ö5: TL işaretine bitişik sayıyı tercih eder', () => {
+    expect(parsePrice('%20 indirim 1.249,90 TL')).toBe(1249.9);
+    expect(parsePrice('Sepette %5 1.249,90 ₺')).toBe(1249.9);
+    expect(parsePrice('₺1.249,90')).toBe(1249.9);
+    expect(parsePrice('1,299 TL')).toBe(1299);
+    expect(parsePrice('1,29 TL')).toBe(1.29);
+  });
+  it('Ö5: JSON-LD fiyatı her zaman nokta ondalıklıdır', () => {
+    expect(parseLdPrice('350.000')).toBe(350);
+    expect(parseLdPrice('868.3')).toBe(868.3);
+    expect(parseLdPrice(42)).toBe(42);
+    expect(parseLdPrice('0')).toBeNull();
+    const snap = buildSnapshot(TY_URL, { ldTexts: [ld('746559802', '350.000')] });
+    expect(snap?.price).toBe(350);
+  });
+  it('AggregateOffer.lowPrice kullanılmaz, fiyat kutusuna dönülür', () => {
+    const agg = JSON.stringify({
+      '@type': 'Product',
+      sku: '746559802',
+      offers: { '@type': 'AggregateOffer', lowPrice: '100', highPrice: '900', priceCurrency: 'TRY' },
+    });
+    expect(buildSnapshot(TY_URL, { ldTexts: [agg] })).toBeNull();
+    expect(buildSnapshot(TY_URL, { ldTexts: [agg], priceText: '450 TL' })?.price).toBe(450);
+  });
+  it('dizi biçimindeki offers okunur', () => {
+    const arr = JSON.stringify({ '@type': 'Product', sku: '746559802', offers: [{ price: '120.5', priceCurrency: 'TRY' }] });
+    expect(buildSnapshot(TY_URL, { ldTexts: [arr] })?.price).toBe(120.5);
+  });
+  it('Ö4: canonical başka ürünü gösteriyorsa sayfa güncel değildir', () => {
+    const page = { ldTexts: [], priceText: '599 TL', nameText: 'Yeni' };
+    expect(buildSnapshot(TY_URL, { ...page, canonicalUrl: 'https://www.trendyol.com/eski-urun-p-111' })).toBeNull();
+    expect(buildSnapshot(TY_URL, { ...page, canonicalUrl: 'https://www.trendyol.com/nutriful/x-p-746559802' })?.price).toBe(599);
+    // canonical ürün sayfası değilse (ör. ana sayfa) karar vermez
+    expect(buildSnapshot(TY_URL, { ...page, canonicalUrl: 'https://www.trendyol.com/' })?.price).toBe(599);
+  });
+  it('küçük 3: ürün adı uzunluğu sınırlıdır', () => {
+    const snap = buildSnapshot(TY_URL, { ldTexts: [], priceText: '10 TL', nameText: 'a'.repeat(200_000) });
+    expect(snap?.name).toHaveLength(MAX_NAME_LENGTH);
+  });
+  it('küçük 4: İngilizce Amazon puanı', () => {
+    expect(parseRating('4.7 out of 5 stars')).toBe(4.7);
+    expect(parseRating('5 yıldız üzerinden 4,7')).toBe(4.7);
+    expect(parseRating('4,3 5 yıldız üzerinden 4,3')).toBe(4.3);
   });
 });

@@ -56,7 +56,12 @@ export interface PageData {
   memberPriceText?: string | null;
   /** Sayfanın kendi belirttiği ürün kodu (ör. Amazon ASIN). Adresle uyuşmazsa sayfa güncel değildir. */
   domId?: string | null;
+  /** <link rel="canonical"> adresi. Ürün kodu adresle uyuşmazsa sayfa güncel değildir. */
+  canonicalUrl?: string | null;
 }
+
+/** Saklanan ürün adının en fazla uzunluğu (depolama kotasını korumak için). */
+export const MAX_NAME_LENGTH = 300;
 
 export const SITE_LABEL: Record<Site, string> = {
   trendyol: 'Trendyol',
@@ -179,31 +184,67 @@ export function detectProduct(url: string): ProductRef | null {
   }
 }
 
-/** "350.00", "36.999,00 TL", 350 gibi değerleri sayıya çevirir. Anlaşılmazsa null döner. */
-export function parsePrice(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
-  if (typeof value !== 'string') return null;
-
-  // "350 TL(1,46 TL / Ml)" gibi metinlerde sadece ilk fiyatı al.
-  const first = value.match(/\d[\d.,]*/)?.[0];
-  if (!first) return null;
-  let text = first.replace(/[.,]$/, '');
-
+/** Tek bir sayı parçasını ("36.999,00", "1.020", "1,299", "350.00") yorumlar. */
+function parseNumberToken(token: string): number | null {
+  let text = token.replace(/[.,]$/, '');
   const lastComma = text.lastIndexOf(',');
   const lastDot = text.lastIndexOf('.');
-  if (lastComma > lastDot) {
+  if (lastComma > -1 && lastDot === -1 && /^\d{1,3}(,\d{3})+$/.test(text)) {
+    // "1,299" ya da "12,345,678": virgül binlik ayırıcı
+    text = text.replace(/,/g, '');
+  } else if (lastComma > lastDot) {
     // Türkçe biçim: 36.999,00
     text = text.replace(/\./g, '').replace(',', '.');
-  } else if (lastDot > -1 && lastComma === -1 && /\.\d{3}$/.test(text)) {
+  } else if (lastDot > -1 && lastComma === -1 && /^\d{1,3}(\.\d{3})+$/.test(text)) {
     // "1.020" gibi: nokta binlik ayırıcı (Türkçe, kuruşsuz)
     text = text.replace(/\./g, '');
   } else {
     // İngilizce biçim: 36,999.00 ya da 350.00
     text = text.replace(/,/g, '');
   }
-
   const price = Number(text);
   return Number.isFinite(price) && price > 0 ? price : null;
+}
+
+/**
+ * Sayfada görünen fiyat metnini sayıya çevirir ("36.999,00 TL", "%20 indirim 1.249,90 TL").
+ * TL ya da ₺ işaretine bitişik sayı tercih edilir; yoksa ilk sayı alınır.
+ */
+export function parsePrice(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
+  if (typeof value !== 'string') return null;
+
+  const withCurrency =
+    value.match(/(\d[\d.,]*)\s*(?:TL|₺|TRY)/i)?.[1] ?? value.match(/(?:₺|TRY)\s*(\d[\d.,]*)/i)?.[1];
+  const token = withCurrency ?? value.match(/\d[\d.,]*/)?.[0];
+  return token ? parseNumberToken(token) : null;
+}
+
+/**
+ * JSON-LD'deki fiyatı okur. Burada sayılar her zaman nokta ondalıklıdır ("350.000" = 350).
+ * Beklenmeyen bir biçim gelirse sayfa metni kurallarıyla dener.
+ */
+export function parseLdPrice(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const t = value.trim();
+  if (/^\d+(\.\d+)?$/.test(t)) {
+    const n = Number(t);
+    return n > 0 ? n : null;
+  }
+  return parsePrice(t);
+}
+
+/** Geçerli bir ISO 4217 para birimi kodu değilse TRY kullanır ("TL", "₺", "" gibi). */
+export function sanitizeCurrency(value: unknown): string {
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (!/^[A-Z]{3}$/.test(code)) return 'TRY';
+  try {
+    new Intl.NumberFormat('tr-TR', { style: 'currency', currency: code });
+    return code;
+  } catch {
+    return 'TRY';
+  }
 }
 
 /**
@@ -226,13 +267,22 @@ export function parseShipping(text: string | null | undefined): ShippingInfo | n
   return null;
 }
 
-/** "5 yıldız üzerinden 4,7" ya da "4,3" gibi metinden puanı okur (0-5 arası). */
+/**
+ * Puanı metinden okur (0-5 arası):
+ * "5 yıldız üzerinden 4,7" -> 4,7  |  "4.7 out of 5 stars" -> 4,7  |  "4,3" -> 4,3
+ */
 export function parseRating(text: string | null | undefined): number | undefined {
-  const numbers = text?.match(/\d+(?:[.,]\d+)?/g);
-  const last = numbers?.[numbers.length - 1];
-  // "1.830" gibi binlik ayırıcılı sayılar puan değildir.
-  if (!last || /\.\d{3}$/.test(last)) return undefined;
-  const value = Number(last.replace(',', '.'));
+  if (!text) return undefined;
+  const toNumber = (t: string | undefined) => (t ? Number(t.replace(',', '.')) : NaN);
+  let value = toNumber(text.match(/üzerinden\s*(\d+(?:[.,]\d+)?)/i)?.[1]);
+  if (!Number.isFinite(value)) value = toNumber(text.match(/(\d+(?:[.,]\d+)?)\s*out of/i)?.[1]);
+  if (!Number.isFinite(value)) {
+    const numbers = text.match(/\d+(?:[.,]\d+)?/g);
+    const last = numbers?.[numbers.length - 1];
+    // "1.830" gibi binlik ayırıcılı sayılar puan değildir.
+    if (!last || /\.\d{3}$/.test(last)) return undefined;
+    value = toNumber(last);
+  }
   return value > 0 && value <= 5 ? value : undefined;
 }
 
@@ -273,10 +323,11 @@ function firstOffer(product: Record<string, any>): Record<string, any> | undefin
 /** JSON-LD ürün nesnesinden fiyat ve para birimini okur. */
 export function readOffer(product: Record<string, any>): { price: number; currency: string } | null {
   const offers = firstOffer(product);
-  if (!offers) return null;
-  const price = parsePrice(offers.price ?? offers.lowPrice);
+  // AggregateOffer.lowPrice satıcılar arasındaki en düşük fiyattır, sayfada gösterilen fiyat olmayabilir.
+  if (!offers || hasType(offers, 'AggregateOffer')) return null;
+  const price = parseLdPrice(offers.price);
   if (price === null) return null;
-  return { price, currency: String(offers.priceCurrency ?? 'TRY') };
+  return { price, currency: sanitizeCurrency(offers.priceCurrency) };
 }
 
 function parseJsonBlocks(texts: string[]): unknown[] {
@@ -333,15 +384,20 @@ function readRatings(...sources: Array<Record<string, any> | undefined>) {
 
 /**
  * Sayfadan ürün özeti üretir.
+ * 0) Sayfa güncel değilse (canonical ya da sayfanın kendi ürün kodu adresle uyuşmuyorsa) hiçbir şey döndürmez.
  * 1) JSON-LD'de bu ürüne ait bir "Product" varsa onu kullanır (en sağlam kaynak).
  * 2) Yoksa ana fiyat kutusundaki metinden okur. Puanı, sadece bu ürünü içeren ürün grubundan alır.
- * 3) Hepsiburada "-pm-" adreslerinde ürün kodu adresle farklı olabildiği için, başka kaynak yoksa JSON-LD'ye güvenir.
  */
 export function buildSnapshot(url: string, page: PageData): ProductSnapshot | null {
   const ref = detectProduct(url);
   if (!ref) return null;
-  // Sayfa kendi ürün kodunu söylüyorsa ve adresle uyuşmuyorsa sayfa henüz güncellenmemiştir.
+  // Sayfa yenilenmeden ürün değiştiğinde adres hemen değişir ama sayfa içeriği bir süre eski kalabilir.
+  // Sayfanın kendi ürün kodu ya da canonical adresi uyuşmuyorsa sayfa henüz güncellenmemiştir.
   if (page.domId && page.domId.trim() !== ref.id) return null;
+  if (page.canonicalUrl) {
+    const canonical = detectProduct(page.canonicalUrl);
+    if (canonical && (canonical.site !== ref.site || canonical.id !== ref.id)) return null;
+  }
 
   const nodes = collectLdNodes(parseJsonBlocks(page.ldTexts));
   const products = nodes.filter((n) => hasType(n, 'Product'));
@@ -349,6 +405,7 @@ export function buildSnapshot(url: string, page: PageData): ProductSnapshot | nu
   const own = products.find((p) => ldBelongsTo(p, ref));
   const domPrice = parsePrice(page.priceText ?? undefined);
   const domName = (page.nameText ?? '').trim();
+  const clip = (name: string) => name.trim().slice(0, MAX_NAME_LENGTH);
   const cleanUrl = url.split(/[?#]/)[0] ?? url;
 
   const fromLd = (p: Record<string, any>): ProductSnapshot | null => {
@@ -356,7 +413,7 @@ export function buildSnapshot(url: string, page: PageData): ProductSnapshot | nu
     if (!offer) return null;
     return {
       ...ref,
-      name: String(p.name ?? group?.name ?? domName).trim(),
+      name: clip(String(p.name ?? group?.name ?? domName)),
       price: offer.price,
       currency: offer.currency,
       url: cleanUrl,
@@ -369,15 +426,12 @@ export function buildSnapshot(url: string, page: PageData): ProductSnapshot | nu
   if (!snapshot && domPrice !== null) {
     snapshot = {
       ...ref,
-      name: domName || String(group?.name ?? '').trim(),
+      name: clip(domName || String(group?.name ?? '')),
       price: domPrice,
       currency: 'TRY',
       url: cleanUrl,
       ...readRatings(group),
     };
-  }
-  if (!snapshot && products[0] && ref.site === 'hepsiburada' && /-pm-/.test(url)) {
-    snapshot = fromLd(products[0]);
   }
   if (!snapshot) return null;
 
@@ -390,7 +444,7 @@ export function buildSnapshot(url: string, page: PageData): ProductSnapshot | nu
     const rating = parseRating(page.ratingText);
     if (rating !== undefined) {
       snapshot.rating = rating;
-      const count = parsePrice(page.ratingCountText ?? undefined);
+      const count = parsePrice(page.ratingCountText?.replace(/[()]/g, '') ?? undefined);
       if (count !== null && Number.isInteger(count)) snapshot.ratingCount = count;
     }
   }
